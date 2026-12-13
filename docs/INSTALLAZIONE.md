@@ -233,7 +233,7 @@ Per installare non serve. Serve se vuoi essere sicuro che nessuno abbia cambiato
 
 Sono due pressioni di X: il resto lo fa Dreamware. **Questa parte serve, non è facoltativa.** Con l'apertura automatica attiva:
 
-- la PSVITA si accende direttamente su Dreamware;
+- la PSVITA si accende direttamente su Dreamware, senza la schermata di blocco della PSVITA;
 - **gli aggiornamenti funzionano:** senza, Dreamware li rifiuta;
 - se una versione nuova non parte, torna da sola quella di prima.
 
@@ -242,8 +242,10 @@ Sono due pressioni di X: il resto lo fa Dreamware. **Questa parte serve, non è 
 1. Apri **Dreamware** dalla sua bolla. Se la PSVITA chiede di chiudere VitaShell, conferma. Compare la domanda **Attivare l'apertura automatica?**
 2. Premi X su **Attiva**. Compare **Apertura automatica attivata**.
 3. Premi X su **Riavvia ora**. Lo schermo resta nero per qualche secondo: è normale.
-4. Dopo circa 15 secondi Dreamware è aperto. Se c'è la schermata di blocco della PSVITA, toglila: Dreamware è lì dietro.
-5. Se vedi un orologio grande, è la schermata di blocco di Dreamware: premi X tre volte.
+4. Dopo circa 15 secondi Dreamware è aperto, con un orologio grande: è la sua schermata di blocco. Premi X tre volte.
+
+**Se sulla PSVITA usi un codice di sblocco,** la schermata di blocco della PSVITA resta, con il suo codice: Dreamware è lì dietro. Se il codice lo
+imposti più avanti, riavvia la PSVITA: prima del riavvio non viene chiesto.
 
 **Fatto.** Da adesso, nel menu di Dreamware, il tasto PS non porta più alle bolle. Per uscire guarda il passo [F1](#f1-esci-da-dreamware).
 
@@ -261,9 +263,6 @@ Se qualcosa è andato in un altro modo:
 `ur0:tai`). Le altre righe restano com'erano. Accanto c'è una copia del file di prima: `config.txt.dreamware`.
 
 **Per saltare l'apertura una volta sola,** tieni premuto SELECT mentre la PSVITA si accende.
-
-**Facoltativo:** il plugin [NoLockScreen](https://github.com/TheOfficialFloW/VitaTweaks/releases/tag/NoLockScreen) di TheFloW toglie la
-schermata di blocco della PSVITA. Toglie anche il codice di sblocco, se ne usi uno.
 
 ### D2. A mano, solo se Dreamware non ci riesce
 

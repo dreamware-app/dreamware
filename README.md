@@ -6,7 +6,7 @@
 
 *Dreamware is an independent project. It is not made, approved or supported by Sony, and it is not affiliated with Sony.*
 
-**Version 1.0 has menus in Italian only. English comes with an update.** Until then this page gives each Italian label with its meaning in parentheses.
+**For now the menus are in Italian only. English comes with an update.** Until then this page gives each Italian label with its meaning in parentheses.
 
 ![The Dreamware home page: a PS5 that is on, ready to be picked](docs/img/console.png)
 

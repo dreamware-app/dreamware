@@ -32,6 +32,7 @@
 #include "psn_vita.h"
 #include "avvio_auto.h"        /* la riga del plugin d'avvio in config.txt: Dreamware > Apertura automatica */
 #include "otaprova.h"          /* prove OTA, solo sviluppo: nella build pubblica sono risposte "niente" */
+#include "dwboot_blocco.h"     /* la schermata di blocco di Sony, tolta da dwboot all'accensione */
 #include "dwboot_ota.h"        /* Dreamware Aggiornamento e segni degli aggiornamenti (plugins/dwboot) */
 #include "ota_installa.h"      /* installazione degli aggiornamenti OTA (tappa 4) */
 #include "ota_rete.h"          /* ricerca e download degli aggiornamenti OTA (tappa 6) */
@@ -832,6 +833,7 @@ enum {
 	ACT_OTA,        /* pagina Aggiornamenti */
 	ACT_OTA_AUTO,   /* controllo automatico sì o no */
 	ACT_APERTURA,   /* la riga del plugin d'avvio manca, o dwboot non si è visto */
+	ACT_BLOCCO,     /* dwboot non è riuscito a togliere la schermata di blocco di Sony: si riprova */
 	ACT_PS_RIPROVA, /* tasto PS spento dopo un blocco: si riprova */
 	ACT_LICENSE,
 	ACT_CREDITS,
@@ -983,6 +985,8 @@ static void ota_voce_rileggi(void)
 
 /* Com'è messa l'apertura automatica (avvio_auto.h): si guarda all'avvio e quando si apre la sua voce, mai a ogni fotogramma */
 static avv_stato g_apertura = AVV_ATTIVA;
+static dw_blocco g_blocco;      /* la schermata di blocco di Sony in questa accensione, da dwboot.log (blocco_leggi) */
+static bool g_blocco_aspetta;   /* richiesto di nuovo: si riprova al prossimo riavvio */
 
 /* A ogni giro del ciclo del menu: di solito è un confronto */
 static void ota_voce_passo(void)
@@ -1090,7 +1094,8 @@ static void build_model(void)
 
 	/* Dreamware: l'app, come suona e si muove, i suoi aggiornamenti e chi l'ha fatta. Voci 0 Tema, 1 Suoni, 2 Sfondo,
 	 * 3 Aggiornamenti ("sel 3 N" dal PC); poi Controllo automatico, solo se questa build ha un canale da cui
-	 * aggiornarsi, Apertura automatica, solo finché non è attiva, Tasto PS, solo se dwps è stato saltato, Licenza e Crediti
+	 * aggiornarsi, Apertura automatica, solo finché non è attiva, Blocco della PSVITA, solo se quello di Sony non si è tolto,
+	 * Tasto PS, solo se dwps è stato saltato, Licenza e Crediti
 	 * (le ultime due, quindi, si spostano) */
 	c = &g_cat[3];
 	char th[96];
@@ -1107,6 +1112,9 @@ static void build_model(void)
 	if (g_apertura != AVV_ATTIVA) /* attiva non c'è: per spegnerla niente voce (decisione dell'utente, 2026-12-08) */
 		add_item(c, UIG_IT_AUTOSTART, ott_testo(OTT_IT, OTT_T_AP_VOCE), ott_testo(OTT_IT, ott_apertura_sotto(g_apertura)), 0,
 		         ACT_APERTURA, 0);
+	if (ott_blocco_voce(g_blocco))
+		add_item(c, UIG_IT_RESTART, ott_testo(OTT_IT, OTT_T_BL_VOCE),
+		         ott_testo(OTT_IT, g_blocco_aspetta ? OTT_T_BL_SOTTO_ASPETTA : OTT_T_BL_SOTTO_NO), 0, ACT_BLOCCO, 0);
 	if (g_ps_plugin_blocked)
 		add_item(c, UIG_IT_RESTART, ott_testo(OTT_IT, OTT_T_PS_VOCE), ott_testo(OTT_IT, OTT_T_PS_SOTTO), 0, ACT_PS_RIPROVA, 0);
 	add_item(c, UIG_IT_LICENSE, ott_testo(OTT_IT, OTT_T_LICENZA), ott_testo(OTT_IT, OTT_T_LIC_SOTTO), 0, ACT_LICENSE, 0);
@@ -6453,6 +6461,7 @@ static int system_settings_open(const char *uri)
 static void ota_pagina_apri(void);
 static void ps_riprova(void);
 static void apertura_automatica(void);
+static void blocco_menu(void);
 
 static void activate(const item_t *it)
 {
@@ -6574,6 +6583,9 @@ static void activate(const item_t *it)
 		break;
 	case ACT_APERTURA:
 		apertura_automatica();
+		break;
+	case ACT_BLOCCO:
+		blocco_menu();
 		break;
 	case ACT_PS_RIPROVA:
 		ps_riprova();
@@ -7471,6 +7483,33 @@ static void ps_riprova(void)
 	toast(g_ps_plugin ? TOAST_OK : TOAST_WARN, ott_testo(OTT_IT, g_ps_plugin ? OTT_T_PS_BENE : OTT_T_PS_MALE));
 }
 
+/* ---- Dreamware > Blocco della PSVITA (plugins/dwboot/dwboot_blocco.h): quello di Sony lo toglie dwboot a ogni accensione, senza
+ * chiedere. Qui solo il caso in cui ha smesso di provarci. */
+static void blocco_leggi(void)
+{
+	char t[4096]; /* la riga è fra le prime del registro */
+	g_blocco = DW_BLOCCO_IGNOTO;
+	if (dwo_dwboot_acceso() && marker_read(DATA_DIR "/dwboot.log", t, sizeof(t)))
+		g_blocco = dw_blocco_dal_registro(t);
+	g_blocco_aspetta = ott_blocco_aspetta(g_blocco, sceIoGetstat(DW_BLOCCO_PROVE, &(SceIoStat){0}) >= 0);
+}
+
+static void blocco_menu(void)
+{
+	ott_finestra f;
+	if (!g_blocco_aspetta) {
+		ott_blocco(&f, OTT_IT, OTT_BL_RIPROVA);
+		if (finestra_ott(&f) != 1)
+			return;
+		DW_LOGI("ui: blocco della PSVITA: si riprova, chiesto dall'utente");
+		sceIoRemove(DW_BLOCCO_PROVE);
+		blocco_leggi();
+	}
+	ott_blocco(&f, OTT_IT, OTT_BL_FATTO);
+	if (finestra_ott(&f) == 1)
+		do_reboot();
+}
+
 /* ---- Dreamware > Apertura automatica (avvio_auto.h): la domanda, la riga in config.txt, il riavvio. Anche da sola alla prima
  * apertura (apertura_proponi). */
 static void apertura_automatica(void)
@@ -7682,7 +7721,8 @@ static int finto_menu(int cat, int azione, bool canale)
 }
 
 /* S1 e la voce di S9: i sottotitoli (k: dw_ota_sottotitolo) e, da FINTO_SENZA in poi, gli altri casi */
-enum { FINTO_SENZA = DW_OTA_SOTTOTITOLI, FINTO_AUTO_SI, FINTO_AUTO_NO, FINTO_TASTO_PS, FINTO_PALLINO, FINTO_APERTURA /* + avv_stato */ };
+enum { FINTO_SENZA = DW_OTA_SOTTOTITOLI, FINTO_AUTO_SI, FINTO_AUTO_NO, FINTO_TASTO_PS, FINTO_PALLINO, FINTO_APERTURA /* + avv_stato */,
+	FINTO_BLOCCO = FINTO_APERTURA + 8, FINTO_BLOCCO_ASPETTA };
 
 static int finto_voce(int k, const finto_dati *o)
 {
@@ -7696,6 +7736,8 @@ static int finto_voce(int k, const finto_dati *o)
 	char sotto0[sizeof(VO.sotto)];
 	const bool pallino0 = VO.pallino, auto0 = S.ota_auto, ps0 = g_ps_plugin_blocked;
 	const avv_stato apertura0 = g_apertura;
+	const dw_blocco blocco0 = g_blocco;
+	const bool aspetta0 = g_blocco_aspetta;
 	memcpy(sotto0, VO.sotto, sizeof(sotto0));
 	dw_ota_scelta e = finto_scelta(k < DW_OTA_SOTTOTITOLI ? SC[k]
 	                               : k == FINTO_SENZA     ? DW_OTA_SC_PRONTA
@@ -7708,10 +7750,15 @@ static int finto_voce(int k, const finto_dati *o)
 	if (k == FINTO_AUTO_SI || k == FINTO_AUTO_NO)
 		S.ota_auto = k == FINTO_AUTO_SI; /* settings.txt non si tocca */
 	g_ps_plugin_blocked = k == FINTO_TASTO_PS;
-	if (k >= FINTO_APERTURA)
+	if (k >= FINTO_BLOCCO) {
+		g_blocco = DW_BLOCCO_SOSPESO;
+		g_blocco_aspetta = k == FINTO_BLOCCO_ASPETTA;
+	} else if (k >= FINTO_APERTURA) {
 		g_apertura = (avv_stato)(k - FINTO_APERTURA);
+	}
 	const int r = k == FINTO_PALLINO    ? finto_menu(2, ACT_NONE, true)
 	              : k == FINTO_TASTO_PS ? finto_menu(3, ACT_PS_RIPROVA, true)
+	              : k >= FINTO_BLOCCO   ? finto_menu(3, ACT_BLOCCO, true)
 	              : k >= FINTO_APERTURA ? finto_menu(3, ACT_APERTURA, true)
 	              : k >= FINTO_AUTO_SI  ? finto_menu(3, ACT_OTA_AUTO, true)
 	                                    : finto_menu(3, ACT_OTA, k != DW_OTA_ST_VERSIONE);
@@ -7720,6 +7767,8 @@ static int finto_voce(int k, const finto_dati *o)
 	S.ota_auto = auto0;
 	g_ps_plugin_blocked = ps0;
 	g_apertura = apertura0;
+	g_blocco = blocco0;
+	g_blocco_aspetta = aspetta0;
 	return r;
 }
 
@@ -7877,6 +7926,15 @@ static int finto_apertura(int k, const finto_dati *o)
 	return finestra_ott(&f);
 }
 
+/* Dreamware > Blocco della PSVITA: ott_blocco_quale */
+static int finto_blocco(int k, const finto_dati *o)
+{
+	(void)o;
+	ott_finestra f;
+	ott_blocco(&f, OTT_IT, (ott_blocco_quale)k);
+	return finestra_ott(&f);
+}
+
 #define FINTO_TUTTE (FINTO_SOLO | FINTO_LUNGO)
 static const struct {
 	const char *nome;
@@ -7902,6 +7960,10 @@ static const struct {
 	{"voce-apertura-no", finto_voce, FINTO_APERTURA + AVV_DA_ATTIVARE, 0},
 	{"voce-apertura-riavvia", finto_voce, FINTO_APERTURA + AVV_DA_RIAVVIARE, 0},
 	{"voce-apertura-a-mano", finto_voce, FINTO_APERTURA + AVV_NON_SI_PUO, 0},
+	{"voce-blocco-no", finto_voce, FINTO_BLOCCO, 0},
+	{"voce-blocco-aspetta", finto_voce, FINTO_BLOCCO_ASPETTA, 0},
+	{"blocco-riprova", finto_blocco, OTT_BL_RIPROVA, 0},
+	{"blocco-fatto", finto_blocco, OTT_BL_FATTO, 0},
 	/* la finestra principale: A, B, B2... */
 	{"senza-canale", finto_stato, DW_OTA_SC_SENZA_CANALE, FINTO_TUTTE},
 	{"riposo", finto_stato, DW_OTA_SC_RIPOSO, FINTO_TUTTE},
@@ -8218,8 +8280,9 @@ int main(int argc, char *argv[])
 	/* aggiornamenti OTA, prima di tutto il resto: con un'installazione a metà i file di Dreamware possono essere
 	 * misti, e si deve passare a Dreamware Aggiornamento prima di font, certificati, rete e dwps. Senza niente in
 	 * sospeso (il caso normale) costa qualche stat; con un passaggio da fare non torna */
-	char pend[80]; /* ux0:data/dreamware è fuori dalla guardia degli aggiornamenti: il segno lo legge main */
-	dwo_avvio(dwota_tieni_in_prova(), marker_read(DWPS_PENDING, pend, sizeof(pend)) ? pend : NULL, dwps_salta);
+	char pend[80], bf[16] = ""; /* ux0:data/dreamware è fuori dalla guardia degli aggiornamenti: il segno lo legge main */
+	dwo_avvio(dwota_tieni_in_prova(), marker_read(DWPS_PENDING, pend, sizeof(pend)) ? pend : NULL, dwps_salta,
+	          marker_read(BOOT_FAIL, bf, sizeof(bf)) ? atoi(bf) : 0);
 #if DW_BUILD_SVILUPPO
 	dwota_guasto(DWOTA_DOPO, 0);
 #endif
@@ -8275,6 +8338,7 @@ int main(int argc, char *argv[])
 		toast(TOAST_WARN, ott_testo(OTT_IT, OTT_T_PS_MALE)); /* si riprova da Dreamware > Tasto PS */
 	dwboot_check();
 	g_apertura = avv_guarda(dwo_dwboot_acceso(), NULL); /* di solito dwboot c'è: allora non legge niente */
+	blocco_leggi();
 	menu_ps_lock(appliance_mode());
 	power_menu_lock(true, false);
 	dwdia_avvio(); /* solo sviluppo: il diario di rete, se è stato acceso con "otaprova diario on" */

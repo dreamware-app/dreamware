@@ -705,6 +705,7 @@ static bool pending_scrivi(void *ctx, const char *testo)
 	return true;
 }
 
+static bool g_dwboot_fermo; /* come lo calcola dwo_avvio: lo dice la console finta, più sotto */
 static dw_oi_client_avvio_in client_in(bool richiesta)
 {
 	dw_oi_client_avvio_in in;
@@ -713,6 +714,7 @@ static dw_oi_client_avvio_in client_in(bool richiesta)
 	in.richiesta_rimasta = richiesta;
 	in.dwps_pending = g_pending[0] ? g_pending : NULL;
 	in.dwps_salta = pending_scrivi;
+	in.dwboot_fermo = g_dwboot_fermo;
 	return in;
 }
 
@@ -2842,11 +2844,11 @@ static void decidi_plugin(void)
 						const bool vale = (f == DW_OI_PROVA || f == DW_OI_OK) && (dwps || dwboot) && !ok;
 						const bool guasto = vale && ((p == 0 && dwps) || partite >= 2);
 						const uint32_t serie = f == DW_OI_PROVA || f == DW_OI_OK ? SERIE_N : SERIE_V;
-						dw_oi_avvio d = dw_oi_decidi_avvio(&GA, false, false, serie, false, prova, false, PENDING[p]);
+						dw_oi_avvio d = dw_oi_decidi_avvio(&GA, false, false, serie, false, prova, false, PENDING[p], false);
 						/* senza il guasto di un plugin: la decisione di sempre, qualunque cosa ci sia nei campi nuovi */
 						GA.partite = 0;
 						GA.partita_ok = true;
-						dw_oi_avvio sempre = dw_oi_decidi_avvio(&GA, false, false, serie, false, prova, false, NULL);
+						dw_oi_avvio sempre = dw_oi_decidi_avvio(&GA, false, false, serie, false, prova, false, NULL, false);
 						CHECK(sempre.causa != DW_OI_CAUSA_PLUGIN && !sempre.tieni_plugin);
 						if (guasto && !fermo && riprese < 2)
 							CHECK(d.azione == DW_OI_A_PASSA && d.modo == DW_OI_MODO_RIPRISTINA && d.causa == DW_OI_CAUSA_PLUGIN &&
@@ -2855,13 +2857,30 @@ static void decidi_plugin(void)
 							CHECK(d.azione == sempre.azione && d.modo == sempre.modo && d.causa == sempre.causa &&
 							      d.riprese == sempre.riprese && d.avvii == sempre.avvii && d.finestra == sempre.finestra &&
 							      d.tieni_plugin == (guasto || (vale && f == DW_OI_PROVA && avvii == 2 && (fermo || riprese == 2))));
-						CHECK(dw_oi_decidi_avvio(&GA, false, false, serie, true, prova, false, PENDING[p]).azione == DW_OI_A_NIENTE);
-						CHECK(dw_oi_decidi_avvio(&GA, false, false, 9, false, prova, false, PENDING[p]).azione == DW_OI_A_SCARTA);
+						CHECK(dw_oi_decidi_avvio(&GA, false, false, serie, true, prova, false, PENDING[p], false).azione == DW_OI_A_NIENTE);
+						CHECK(dw_oi_decidi_avvio(&GA, false, false, 9, false, prova, false, PENDING[p], false).azione == DW_OI_A_SCARTA);
 						GA.partita_ok = ok;
 						CHECK(dw_oi_plugin_da_provare(&GA) == vale);
 						CHECK(dw_oi_plugin_da_vedere(&GA) == (vale && f == DW_OI_PROVA && !fermo && riprese < 2)); /* R12 */
 						CHECK(dw_oi_riavvio_dopo_ritorno(&GA) == (dwps || dwboot));                              /* R11 */
 					}
+	/* dwboot_fermo: solo in PROVA, solo con dwboot fra i file cambiati, e finché il ritorno da solo è ancora possibile */
+	for (int quali = 0; quali < 4; quali++)
+		for (int f = 0; f < DW_OI_FASI; f++)
+			for (int b = 0; b < 8; b++) {
+				giornale_plugin(&GA, (dw_oi_fase)f, quali & 1, quali & 2);
+				GA.partita_ok = b & 1;
+				GA.fermo = b & 2;
+				GA.riprese = b & 4 ? DW_OI_RIPRESE_AVANTI : 0;
+				const uint32_t serie = f == DW_OI_PROVA || f == DW_OI_OK ? SERIE_N : SERIE_V;
+				const dw_oi_avvio no = dw_oi_decidi_avvio(&GA, false, false, serie, false, true, false, NULL, false);
+				const dw_oi_avvio si = dw_oi_decidi_avvio(&GA, false, false, serie, false, true, false, NULL, true);
+				const bool vale = f == DW_OI_PROVA && (quali & 2) && !(b & 1);
+				CHECK((si.azione == DW_OI_A_PASSA && si.causa == DW_OI_CAUSA_PLUGIN) == (vale && !(b & 6)));
+				CHECK(si.tieni_plugin == (no.tieni_plugin || (vale && (b & 6))));
+				if (!vale)
+					CHECK(memcmp(&no, &si, sizeof(no)) == 0);
+			}
 	/* dw_oi_cambia: solo le voci di Dreamware, nome esatto */
 	giornale_plugin(&GA, DW_OI_PROVA, true, false);
 	CHECK(dw_oi_cambia(&GA, DW_OI_DWPS) == &GA.voce[1] && !dw_oi_cambia(&GA, DW_OI_DWBOOT) && !dw_oi_cambia(NULL, DW_OI_DWPS));
@@ -2912,18 +2931,18 @@ TEST(test_oi_decidi_avvio)
 	giornale_di_prova(&GA);
 	GA.fermo = false;
 	GA.riprese = GA.avvii = 0;
-#define DEC(serie, prova, rich) dw_oi_decidi_avvio(&GA, false, false, serie, false, prova, rich, NULL)
+#define DEC(serie, prova, rich) dw_oi_decidi_avvio(&GA, false, false, serie, false, prova, rich, NULL, false)
 	/* nessun giornale, illeggibile, L */
-	CHECK(dw_oi_decidi_avvio(NULL, false, false, 2, false, true, false, NULL).azione == DW_OI_A_PULISCI);
-	dw_oi_avvio d = dw_oi_decidi_avvio(NULL, true, true, 2, false, true, false, NULL);
+	CHECK(dw_oi_decidi_avvio(NULL, false, false, 2, false, true, false, NULL, false).azione == DW_OI_A_PULISCI);
+	dw_oi_avvio d = dw_oi_decidi_avvio(NULL, true, true, 2, false, true, false, NULL, false);
 	CHECK(d.azione == DW_OI_A_ILLEGGIBILE && d.finestra);
-	CHECK(!dw_oi_decidi_avvio(NULL, true, false, 2, false, true, false, NULL).finestra);
+	CHECK(!dw_oi_decidi_avvio(NULL, true, false, 2, false, true, false, NULL, false).finestra);
 	for (int f = 0; f < DW_OI_FASI; f++) {
 		GA.fase = (dw_oi_fase)f;
-		CHECK(dw_oi_decidi_avvio(&GA, false, false, 2, true, true, true, NULL).azione == DW_OI_A_NIENTE);
+		CHECK(dw_oi_decidi_avvio(&GA, false, false, 2, true, true, true, NULL, false).azione == DW_OI_A_NIENTE);
 		CHECK(DEC(9, true, false).azione == DW_OI_A_SCARTA); /* un'altra serie: sempre scarto */
 	}
-	CHECK(dw_oi_decidi_avvio(NULL, true, true, 2, true, true, true, NULL).azione == DW_OI_A_NIENTE);
+	CHECK(dw_oi_decidi_avvio(NULL, true, true, 2, true, true, true, NULL, false).azione == DW_OI_A_NIENTE);
 	GA.fase = DW_OI_PREPARATO;
 	CHECK(DEC(2, false, false).azione == DW_OI_A_ANNULLA && DEC(2, false, false).causa == DW_OI_CAUSA_INTERROTTO);
 	CHECK(DEC(2, false, true).causa == DW_OI_CAUSA_NON_PARTE);
@@ -3290,6 +3309,7 @@ typedef enum {
 	GU_MENU,     /* dwps o dwboot: la PSVITA si blocca circa un minuto dopo l'apertura, anche in partita */
 	GU_MUTO,     /* dwboot: non parte e non scrive il registro */
 	GU_CADE,     /* dwboot: la shell cade pochi secondi dopo aver aperto Dreamware */
+	GU_SUBITO,   /* dwboot: la shell cade prima di aprirlo, finché dwboot prova ad aprire */
 } guasto_plugin;
 
 #define SEC 1000000ull
@@ -3309,7 +3329,7 @@ typedef struct {
 	int dwps, dwboot;       /* serie dei plugin in memoria, 0 = nessuno */
 	bool cadra;             /* GU_CADE, in questa accensione */
 	int boot_fail;
-	char registro[128];     /* dwboot.log */
+	char registro[192];     /* dwboot.log */
 	uint64_t registro_data;
 	/* variabili del client */
 	bool prova, da_provare, detto;
@@ -3340,6 +3360,7 @@ static void accendi(bool l)
 	PS.stato = ACCESA;
 	PS.dwps = 0;
 	PS.cadra = false;
+	const unsigned blocchi = PS.blocchi;
 	PS.dwboot = l ? 0 : plugin_scheda(DW_OI_DWBOOT);
 	const bool nuovo = PS.dwboot == SERIE_N;
 	if (nuovo && PS.dwboot_n == GU_MUTO)
@@ -3347,11 +3368,27 @@ static void accendi(bool l)
 	if (!PS.dwboot)
 		return; /* LiveArea: Dreamware lo apre l'utente, e il registro resta quello di prima */
 	const bool apre = PS.boot_fail < 3 && serie_eboot(APP_D);
+	const bool subito = apre && nuovo && PS.dwboot_n == GU_SUBITO;
 	snprintf(PS.registro, sizeof(PS.registro), "[12,0 s] dwboot %d: partito, apertura attiva\n%s",
-	         nuovo ? NUMERO_N : NUMERO_V, apre ? "[25,0 s] sorveglianza attiva (x)\n" : "[13,0 s] niente apertura\n");
+	         nuovo ? NUMERO_N : NUMERO_V,
+	         subito ? "" : apre ? "[25,0 s] sorveglianza attiva (x)\n" : "[13,0 s] contatore boot_fail >= 3: " DW_RIGA_RINUNCIA "\n");
 	PS.registro_data = PS.accesa_da + (apre ? 25 : 13) * SEC;
 	PS.boot_fail += apre ? 1 : 0;
 	PS.cadra = apre && nuovo && PS.dwboot_n == GU_CADE;
+	if (subito) { /* dwboot 16 ha già alzato boot_fail (dw_conta_prima): la 15 no, e non si sarebbe mai fermata */
+		PS.blocchi = blocchi + 1;
+		PS.stato = SPENTA;
+	}
+}
+
+/* dwo_avvio: boot_fail a 3 e dwboot non è partito, o ha rinunciato */
+static bool dwboot_fermo(void)
+{
+	dw_oi_dwboot s;
+	const uint64_t acceso = PS.ora - PS.accesa_da;
+	return PS.boot_fail >= DW_BOOT_FAIL_MAX &&
+	       (!dw_oi_registro_di_adesso(PS.registro_data, PS.ora, acceso, 0) ||
+	        !dw_oi_dwboot_stato(PS.registro, strlen(PS.registro), acceso, &s) || s.rinuncia);
 }
 
 static bool visti(void)
@@ -3409,7 +3446,11 @@ static void riavvia(void)
 static bool apri(void)
 {
 	for (int giro = 0; giro < 12; giro++) {
+		if (PS.stato == SPENTA)
+			return false; /* GU_SUBITO dopo un riavvio chiesto da DRMW00002 */
+		g_dwboot_fermo = dwboot_fermo();
 		prog p = client();
+		g_dwboot_fermo = false;
 		PS.prova = g_ce.seguito == DW_OI_CL_PROVA;
 		PS.da_provare = g_ce.plugin_da_provare;
 		if (p == P_PASSA && PS.l_passaggio && (G.fase == DW_OI_PROVA || G.fase == DW_OI_OK)) {
@@ -3510,6 +3551,8 @@ static void gesto(char e)
 		accendi(true);
 	} else if (PS.stato == SPENTA) {
 		accendi(false);
+		if (PS.stato == SPENTA)
+			return;
 	}
 	if ((PS.stato != NEL_MENU && !apri()) || e == 'L')
 		return;
@@ -3632,6 +3675,12 @@ static void console_scene(void)
 		/* dwboot muto: niente conferma nemmeno giocando, poi la versione di prima si apre da sola */
 		{"dwboot muto", C_DWBOOT, GU_SANO, GU_MUTO, 0, "msmsm", 'N', 0, 2, 1, 0, "RF", DW_OI_M_TORNATO_GUASTO},
 		{"dwboot muto, si gioca", C_DUE, GU_SANO, GU_MUTO, 0, "mgmsgmsm", 'N', 0, 2, 1, 0, "RF", DW_OI_M_TORNATO_GUASTO},
+		/* la shell cade a ogni accensione prima di aprire Dreamware (la prima volta nel riavvio dell'installazione): alla quarta dwboot
+		 * rinuncia, l'utente apre Dreamware dalla bolla e si torna indietro subito, non dopo altre tre cadute. Lo stesso accendendo
+		 * prima con L */
+		{"dwboot che fa cadere la shell", C_DWBOOT, GU_SANO, GU_SUBITO, 0, "mmm", 'N', 0, 2, 1, 3, "", DW_OI_M_TORNATO_GUASTO},
+		{"dwboot che fa cadere la shell", C_DUE, GU_SANO, GU_SUBITO, 0, "mmmsmg", 'N', 0, 2, 1, 3, "", DW_OI_M_TORNATO_GUASTO},
+		{"dwboot che fa cadere la shell, poi L", C_DWBOOT, GU_SANO, GU_SUBITO, 0, "mmLm", 'N', 0, 2, 1, 3, "", DW_OI_M_TORNATO_GUASTO},
 		/* L alla prima accensione: dwboot non c'è, niente conferma; alla prima normale tutto a posto. Alla seconda il
 		 * registro intero del dwboot nuovo c'è già, ma è di un'altra accensione */
 		{"L alla prima accensione", C_DUE, GU_SANO, GU_SANO, X_L_RIAVVIO, "m", 'P', 0, 1, 0, 0, "R", DW_OI_M_NESSUNO},

@@ -1068,7 +1068,7 @@ TEST(test_dwboot_ripristina_fresca)
  * non le scrive più, ma un registro di dwboot 12 si può ancora leggere prima del riavvio). */
 TEST(test_dwboot_riga_misura)
 {
-	CHECK(DW_DWBOOT_NUMERO == 15);
+	CHECK(DW_DWBOOT_NUMERO == 16);
 	CHECK(DW_DWBOOT_NUMERO >= DW_DWBOOT_MINIMO);
 	CHECK(DW_DWBOOT_MINIMO == 11);
 	/* le righe nuove di dwboot 13 non sono di misura (dwboot 14 non ne aggiunge, allunga solo "messaggio di crash

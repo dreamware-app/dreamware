@@ -4,9 +4,9 @@
 # programmi veri di due build di sviluppo: quella installata (-Base) e quella con la serie N.
 #
 # Prima:  powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1
-#         powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1 -ProvaSerie 11 -ProvaAggiorna
-# Uso:    powershell -ExecutionPolicy Bypass -File scripts\prova-locale.ps1 -Serie 11 [-Base build-vita]
-#             [-Nuova build-vita-serie11] [-ProvaFormato N] [-Chiave FILE.key.pem] [-Carica [-VitaIp INDIRIZZO]]
+#         powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1 -ProvaSerie 12 -ProvaAggiorna
+# Uso:    powershell -ExecutionPolicy Bypass -File scripts\prova-locale.ps1 -Serie 12 [-Base build-vita]
+#             [-Nuova build-vita-serie12] [-ProvaFormato N] [-Chiave FILE.key.pem] [-Carica [-VitaIp INDIRIZZO]]
 # Cosa fa:
 #  1. rilascio.ps1 sulle due build: <build>\rilascio\dreamware e \aggiorna;
 #  2. dwcli ota-manifesto (canale prova, tag locale-N, da_serie_minima = serie della base), firma con la chiave

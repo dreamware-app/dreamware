@@ -5,7 +5,7 @@
 This guide starts from a PSVITA that has never been modified and ends with your first game. What to do when something goes wrong is further down:
 [Recovery: what you see, what to do](#recovery-what-you-see-what-to-do).
 
-**In version 1.0 Dreamware's own menus are in Italian only.** English comes with an update. This guide gives each Italian label first and its
+**For now Dreamware's own menus are in Italian only.** English comes with an update. This guide gives each Italian label first and its
 meaning in parentheses. The second app, Dreamware Update, already speaks English, unless your PSVITA is set to Italian.
 
 | Part | What you do | How long it takes |
@@ -232,7 +232,7 @@ You do not need this to install. Do it if you want to be sure that nobody change
 
 You press X twice: Dreamware does the rest. **This part is required, not optional.** With automatic start on:
 
-- the PSVITA starts directly in Dreamware;
+- the PSVITA starts directly in Dreamware, without the PSVITA lock screen;
 - **updates work:** without it Dreamware refuses them;
 - if a new version does not start, the previous one comes back by itself.
 
@@ -242,8 +242,10 @@ You press X twice: Dreamware does the rest. **This part is required, not optiona
    automatic start?) appears.
 2. Press X on **Attiva** (Turn on). **Apertura automatica attivata** (Automatic start is on) appears.
 3. Press X on **Riavvia ora** (Restart now). The screen stays black for a few seconds: this is normal.
-4. After about 15 seconds Dreamware is open. If you see the PSVITA lock screen, unlock it: Dreamware is right behind it.
-5. If you see a large clock, that is Dreamware's own lock screen: press X three times.
+4. After about 15 seconds Dreamware is open, with a large clock: that is its lock screen. Press X three times.
+
+**If you use a passcode on the PSVITA,** the PSVITA lock screen stays, with its passcode: Dreamware is right behind it. If you set the
+passcode later, restart the PSVITA: until then it is not asked for.
 
 **Done.** From now on, in the Dreamware menu, the PS button no longer takes you to the bubbles. To leave, see step [F1](#f1-leave-dreamware).
 
@@ -261,9 +263,6 @@ If something went differently:
 lines stay as they were. Next to it there is a copy of the file as it was before: `config.txt.dreamware`.
 
 **To skip the automatic start once,** hold SELECT while the PSVITA starts.
-
-**Optional:** the [NoLockScreen](https://github.com/TheOfficialFloW/VitaTweaks/releases/tag/NoLockScreen) plugin by TheFloW removes the PSVITA lock
-screen. It also removes the passcode, if you use one.
 
 ### D2. By hand, only if Dreamware cannot do it
 

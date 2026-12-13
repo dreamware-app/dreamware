@@ -18,6 +18,7 @@
 
 #include "avvio_auto.h" /* avv_esito */
 #include "dw/ota_vista.h"
+#include "dwboot_blocco.h" /* dw_blocco */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -249,6 +250,16 @@ enum {
 	OTT_T_AP_NO_ROVINATO,
 	OTT_T_AP_A_MANO,         /* riga 2 */
 	OTT_T_AP_RIMETTI,        /* riga 2 con AVV_ROVINATO */
+
+	/* Dreamware > Blocco della PSVITA: la schermata di blocco di Sony che dwboot non è riuscito a togliere (dwboot_blocco.h) */
+	OTT_T_BL_VOCE,
+	OTT_T_BL_SOTTO_NO,
+	OTT_T_BL_SOTTO_ASPETTA,
+	OTT_T_BL_RIPROVA,        /* titolo */
+	OTT_T_BL_RIPROVA_1,
+	OTT_T_BL_RIPROVA_2,
+	OTT_T_BL_RIPROVA_X,
+	OTT_T_BL_FATTO,          /* titolo */
 
 	/* avviso "Aggiornamento delicato" (6.3); inglese già deciso insieme all'italiano (tappa 5, sezione 10) */
 	OTT_T_DEL_TITOLO,
@@ -488,6 +499,15 @@ static const char *const OTT_TESTI[OTT_T_N][OTT_LINGUE] = {
 	[OTT_T_AP_NO_ROVINATO] = {"Scrittura non riuscita, e config.txt può essere rovinato."},
 	[OTT_T_AP_A_MANO] = {"Puoi farlo a mano: guida, parte D."},
 	[OTT_T_AP_RIMETTI] = {"Con VitaShell rimetti la copia: config.txt.dreamware."},
+
+	[OTT_T_BL_VOCE] = {"Blocco della PSVITA"},
+	[OTT_T_BL_SOTTO_NO] = {"Non sono riuscito a toglierlo: {X} per riprovare"},
+	[OTT_T_BL_SOTTO_ASPETTA] = {"Riavvia la PSVITA per riprovare"},
+	[OTT_T_BL_RIPROVA] = {"Riprovare a togliere il blocco?"},
+	[OTT_T_BL_RIPROVA_1] = {"L'accensione non finiva, e l'ho lasciato."},
+	[OTT_T_BL_RIPROVA_2] = {"Se succede ancora, lo lascio di nuovo."},
+	[OTT_T_BL_RIPROVA_X] = {"Riprova"},
+	[OTT_T_BL_FATTO] = {"Vale dal prossimo riavvio"},
 
 	[OTT_T_DEL_TITOLO] = {"Aggiornamento delicato", "Sensitive update"},
 	[OTT_T_DEL_DWPS] = {"Questo aggiornamento cambia anche il tasto PS di Dreamware.",
@@ -947,6 +967,35 @@ static inline void ott_apertura(ott_finestra *f, int lingua, ott_apertura_quale 
 	ott_componi(f->riga2, sizeof(f->riga2), lingua, riga2, NULL, NULL, 0, 0);
 	ott_componi(f->x, sizeof(f->x), lingua, chiede ? OTT_T_AP_ATTIVA : no ? OTT_T_HO_CAPITO : OTT_T_AP_RIAVVIA, NULL, NULL, 0, 0);
 	ott_componi(f->o, sizeof(f->o), lingua, chiede ? OTT_T_AP_NON_ORA : no ? OTT_T_NIENTE : OTT_T_PIU_TARDI, NULL, NULL, 0, 0);
+}
+
+/* ------------------------------------------------------------ Dreamware > Blocco della PSVITA */
+
+/* La voce c'è solo se dwboot ha smesso di togliere il blocco di Sony: di solito non c'è niente da scegliere. Con DW_BLOCCO_ERRORE
+ * no: lì riprova già da solo a ogni accensione */
+static inline bool ott_blocco_voce(dw_blocco b) { return b == DW_BLOCCO_SOSPESO; }
+
+/* Richiesto di nuovo, e aspetta un riavvio? prove: c'è il contatore (lo toglie chi lo richiede). */
+static inline bool ott_blocco_aspetta(dw_blocco b, bool prove) { return b == DW_BLOCCO_SOSPESO && !prove; }
+
+typedef enum {
+	OTT_BL_RIPROVA, /* Riprova, Annulla */
+	OTT_BL_FATTO,   /* Riavvia ora, Più tardi */
+	OTT_BL_FINESTRE
+} ott_blocco_quale;
+
+static inline void ott_blocco(ott_finestra *f, int lingua, ott_blocco_quale q)
+{
+	static const int T[OTT_BL_FINESTRE][5] = { /* titolo, riga 1, riga 2, X, O */
+		[OTT_BL_RIPROVA] = {OTT_T_BL_RIPROVA, OTT_T_BL_RIPROVA_1, OTT_T_BL_RIPROVA_2, OTT_T_BL_RIPROVA_X, OTT_T_ANNULLA},
+		[OTT_BL_FATTO] = {OTT_T_BL_FATTO, OTT_T_AP_FATTA_1, OTT_T_NIENTE, OTT_T_AP_RIAVVIA, OTT_T_PIU_TARDI},
+	};
+	memset(f, 0, sizeof(*f));
+	ott_componi(f->titolo, sizeof(f->titolo), lingua, T[q][0], NULL, NULL, 0, 0);
+	ott_componi(f->riga1, sizeof(f->riga1), lingua, T[q][1], NULL, NULL, 0, 0);
+	ott_componi(f->riga2, sizeof(f->riga2), lingua, T[q][2], NULL, NULL, 0, 0);
+	ott_componi(f->x, sizeof(f->x), lingua, T[q][3], NULL, NULL, 0, 0);
+	ott_componi(f->o, sizeof(f->o), lingua, T[q][4], NULL, NULL, 0, 0);
 }
 
 #endif /* DW_VITA_CLIENT_OTA_TESTI_H */

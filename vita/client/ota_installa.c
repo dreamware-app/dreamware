@@ -313,7 +313,7 @@ static void segno_via(const char *p, const char *cosa)
 		DW_LOGI("ota: avvio: %s: tolto", cosa);
 }
 
-void dwo_avvio(bool tieni_in_prova, const char *dwps_pending, bool (*dwps_salta)(void *ctx, const char *testo))
+void dwo_avvio(bool tieni_in_prova, const char *dwps_pending, bool (*dwps_salta)(void *ctx, const char *testo), int boot_fail)
 {
 	uint64_t t0 = proc_us();
 	O.tieni_in_prova = tieni_in_prova;
@@ -339,6 +339,11 @@ void dwo_avvio(bool tieni_in_prova, const char *dwps_pending, bool (*dwps_salta)
 	in.richiesta_rimasta = q != DWI_RICHIESTA_NESSUNA;
 	in.dwps_pending = dwps_pending;
 	in.dwps_salta = dwps_salta;
+	if (boot_fail >= DW_BOOT_FAIL_MAX) { /* dwboot non è partito, o ha rinunciato; se invece ha appena aperto Dreamware va bene */
+		dw_oi_dwboot s;
+		in.dwboot_fermo = !O.registro_adesso || !dwi_dwboot_leggi(&s) || s.rinuncia;
+		dwi_log("boot_fail a %d: dwboot %s", boot_fail, in.dwboot_fermo ? "non ha aperto Dreamware" : "ha aperto Dreamware");
+	}
 	if (valuta(&in, &e)) {
 		bool l = false; /* passaggio fermato dall'utente */
 		if (dwi_esiste(DW_AGG_EBOOT)) { /* senza DRMW00002 dwo_passa torna subito: niente attesa */

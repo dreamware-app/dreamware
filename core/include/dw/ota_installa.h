@@ -494,10 +494,11 @@ typedef struct {
 } dw_oi_avvio;
 
 /* dwps_pending: il testo di dwps.pending, NULL se non c'è. In PROVA e in OK, con un plugin da provare, la sua impronta
- * uguale a quella nuova di dwps.skprx o DW_OI_PARTITE_MAX partite mai finite valgono un PASSA con causa=plugin, prima
+ * uguale a quella nuova di dwps.skprx o DW_OI_PARTITE_MAX partite mai finite, o in PROVA dwboot_fermo con dwboot nuovo
+ * (dw_oi_client_avvio_in), valgono un PASSA con causa=plugin, prima
  * del controllo su avvii (T5 5.2). */
 dw_oi_avvio dw_oi_decidi_avvio(const dw_oi_giornale *g, bool illeggibile, bool elenco, uint32_t serie_compilata, bool l,
-                               bool in_prova, bool richiesta_rimasta, const char *dwps_pending);
+                               bool in_prova, bool richiesta_rimasta, const char *dwps_pending, bool dwboot_fermo);
 
 /* Cosa deve fare il client dopo dw_oi_client_avvio. */
 typedef enum {
@@ -548,6 +549,10 @@ typedef struct {
 	 * più, prima di salvare partita_ok=1; false (o NULL) = non scritto, partita_ok resta 0 e si riprova all'avvio dopo */
 	const char *dwps_pending;
 	bool (*dwps_salta)(void *ctx, const char *testo);
+	/* ux0:data/dreamware/boot_fail è a 3 e in questa accensione dwboot non ha aperto Dreamware: tre accensioni non sono
+	 * arrivate in fondo. In PROVA, con dwboot fra i file cambiati, si torna indietro subito: fra 30 s il contatore riparte da
+	 * zero, e un dwboot che blocca la shell lo rifarebbe altre tre volte (T5, sezione 9) */
+	bool dwboot_fermo;
 	void *ctx;
 } dw_oi_client_avvio_in;
 
@@ -680,6 +685,7 @@ typedef struct {
 	bool sorveglia;      /* c'è "sorveglianza attiva" */
 	uint64_t eta_us;     /* da quanto (0 se !sorveglia o futuro) */
 	bool fermo;          /* "mi fermo": fino al riavvio dwboot non riapre niente */
+	bool rinuncia;       /* DW_RIGA_RINUNCIA: boot_fail a 3, in questa accensione non ha aperto Dreamware */
 } dw_oi_dwboot;
 /* testo: il registro intero, oppure l'inizio e la fine uniti da un a capo. false se non c'è la prima riga. */
 bool dw_oi_dwboot_stato(const char *testo, size_t n, uint64_t now_us, dw_oi_dwboot *s);

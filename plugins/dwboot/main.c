@@ -3,19 +3,20 @@
  *
  * Plugin utente per SceShell (sezione *main di ur0:tai/config.txt, riga
  * "ux0:app/DRMW00001/dwboot.suprx"). Scritto da zero, solo controlli periodici:
- * niente hook, niente offset, niente rete (research_notes/Modalità appliance).
+ * niente hook, niente rete (research_notes/Modalità appliance). Un solo punto tocca la shell: la
+ * schermata di blocco di Sony, che non si apre più (dwboot 16, dwboot_blocco.h).
  *
- * - module_start crea un thread e ritorna subito (niente lavoro all'avvio della
- *   shell).
+ * - module_start alza il contatore delle accensioni non finite, toglie la schermata di blocco di Sony (va
+ *   fatto prima che la shell la apra), crea un thread e ritorna subito.
  * - Il thread aspetta MIN_WAIT_US dalla partenza della shell. Sul 3.65 la lista
  *   delle app in esecuzione non contiene la LiveArea (prova del 2026-12-07: vuota
  *   per tutto l'avvio), quindi si aspetta un tempo fisso come gli altri plugin
- *   d'avvio (~8-10 s; qui 12).
+ *   d'avvio (~8-10 s; qui 8).
  * - Apre Dreamware solo se esiste ux0:data/dreamware/autoboot.on (senza: prova a
  *   secco, solo registro), se SELECT non è stato premuto durante l'attesa, se il
  *   contatore boot_fail è sotto 3, se Dreamware è installato e se non c'è un'altra
- *   app aperta. Il contatore sale solo a lancio riuscito; Dreamware lo azzera
- *   dopo 30 s di funzionamento.
+ *   app aperta. Il contatore sale appena il plugin parte (dw_conta_prima) e torna com'era se non si
+ *   apre niente; Dreamware lo azzera dopo 30 s di funzionamento.
  * - Registro di ogni accensione in ux0:data/dreamware/dwboot.log. La prima riga comincia con
  *   "dwboot N: partito" (N = DW_DWBOOT_NUMERO, il client lo legge da lì). La versione di Dreamware non
  *   c'è: resta fuori dai byte del plugin, così un aggiornamento che non cambia dwboot non lo sostituisce
@@ -106,7 +107,10 @@
 #include <psp2/kernel/modulemgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <psp2/power.h>
+#include <psp2/registrymgr.h>
+#include <taihen.h>
 
+#include "dwboot_blocco.h"
 #include "dwboot_ota.h"
 
 #define TITLEID "DRMW00001"
@@ -120,7 +124,6 @@
 #define LIVEAREA "NPXS10079"
 #define MIN_WAIT_US 8000000ULL /* 8 s dalla shell: il minimo provato da altri (a 5 s il sistema si è bloccato) */
 #define DARK_MAX_US 25000000ULL /* schermo spento al massimo per 25 s, poi si riaccende comunque */
-#define FAIL_MAX 3
 #define MAX_APPS 16
 #define RELAUNCH_MAX DW_RIAPERTURE_MAX /* riaperture di fila senza un minuto di funzionamento, poi basta fino al riavvio */
 #define RELAUNCH_WINDOW_US 60000000ULL
@@ -191,6 +194,142 @@ static void write_int(const char *path, int v)
 		sceIoWrite(fd, b, (SceSize)n);
 	sceIoSyncByFd(fd, 0); /* deve esserci anche se subito dopo qualcosa va in crash */
 	sceIoClose(fd);
+}
+
+/* ------------------------------------------------------------ accensioni non finite (dw_conta_prima) */
+
+/* boot_fail letto una volta sola, prima di qualunque altra cosa: poi nel file c'è il valore già alzato */
+static struct {
+	int letto, valore; /* read_int */
+	int alzato;        /* in questa accensione */
+} g_fail;
+
+static void fail_alza(void)
+{
+	g_fail.letto = read_int(FAIL_PATH, &g_fail.valore);
+	const int n = dw_conta_prima(exists(ON_PATH), exists(EBOOT_PATH), g_fail.letto, g_fail.valore);
+	g_fail.alzato = n > 0;
+	if (g_fail.alzato)
+		write_int(FAIL_PATH, n);
+}
+
+/* non si è aperto niente: questa accensione non conta */
+static void fail_rimetti(void)
+{
+	if (!g_fail.alzato)
+		return;
+	if (g_fail.letto > 0)
+		write_int(FAIL_PATH, g_fail.valore);
+	else
+		sceIoRemove(FAIL_PATH);
+}
+
+static int fail_pieno(void) { return g_fail.letto < 0 || g_fail.valore >= DW_BOOT_FAIL_MAX; }
+
+/* ------------------------------------------------------------ schermata di blocco di Sony (dwboot_blocco.h) */
+
+static struct {
+	unsigned nid; /* della shell, 0 = non letto o non conosciuto */
+	SceUID modid;
+	const uint16_t *punto[2];
+	int vuole, prove; /* vuole: come in dw_blocco_da_fare */
+	int nostro, errore; /* modifica fatta qui; codice dell'ultimo rifiuto, anche del registro di sistema */
+} g_blocco;
+
+/* Dove sono i due punti. Solo lettura. Qualunque dubbio: nid resta 0. */
+static void blocco_trova(void)
+{
+	static const unsigned PUNTO[2] = {DW_BLOCCO_PUNTO_1, DW_BLOCCO_PUNTO_2};
+	static tai_module_info_t info; /* statiche: in module_start lo stack è quello di chi carica i plugin */
+	static SceKernelModuleInfo m;
+	info.size = sizeof(info);
+	if (g_blocco.nid || taiGetModuleInfo("SceShell", &info) < 0 || info.module_nid != DW_BLOCCO_NID)
+		return;
+	m.size = sizeof(m);
+	if (sceKernelGetModuleInfo(info.modid, &m) < 0 || !m.segments[0].vaddr || m.segments[0].memsz < DW_BLOCCO_PUNTO_2 + 4)
+		return;
+	for (int i = 0; i < 2; i++)
+		g_blocco.punto[i] = (const uint16_t *)((const char *)m.segments[0].vaddr + PUNTO[i]);
+	g_blocco.modid = info.modid;
+	g_blocco.nid = info.module_nid;
+}
+
+/* i 4 byte dei due punti, a metà parola */
+static void blocco_guarda(unsigned adesso[2])
+{
+	for (int i = 0; i < 2; i++)
+		adesso[i] = g_blocco.punto[i] ? (unsigned)g_blocco.punto[i][0] | (unsigned)g_blocco.punto[i][1] << 16 : 0;
+}
+
+/* La PSVITA non ha un codice di sblocco? Si guarda solo il primo byte, e il codice si cancella subito: non esce da qui e non va nel
+ * registro. Se non si legge: 0, come se ci fosse. */
+static int senza_codice(void)
+{
+	static char codice[64]; /* statico: niente sullo stack della shell */
+	codice[0] = '0'; /* se la lettura dice "riuscita" senza scrivere niente, vale come se il codice ci fosse */
+	const int r = sceRegMgrGetKeyStr("/CONFIG/SECURITY/SCREEN_LOCK", "passcode", codice, sizeof(codice));
+	const int vuoto = codice[0] == '\0';
+	for (volatile char *p = codice; p < codice + sizeof(codice); p++)
+		*p = '\0';
+	if (r < 0)
+		g_blocco.errore = r;
+	return r >= 0 && vuoto;
+}
+
+/* Da module_start, prima che la shell apra la schermata. Prima i contatori, poi tutto il resto: se una di queste chiamate bloccasse
+ * l'accensione, dopo poche volte non si farebbe più. */
+static void blocco_togli(void)
+{
+	static const unsigned CODICE = DW_BLOCCO_CODICE;
+	if (read_int(DW_BLOCCO_PROVE, &g_blocco.prove) < 0)
+		g_blocco.prove = -1;
+	const int prove = dw_blocco_prove(g_blocco.prove, g_fail.letto, g_fail.valore, DW_BOOT_FAIL_MAX);
+	if (prove != g_blocco.prove)
+		write_int(DW_BLOCCO_PROVE, g_blocco.prove = prove); /* boot_fail si azzera da solo: il perché resta qui */
+	if (prove < 0 || prove >= DW_BLOCCO_PROVE_MAX)
+		return;
+	if (!g_fail.alzato) { /* prova a secco: niente conterebbe un blocco, e si ripeterebbe a ogni accensione */
+		g_blocco.vuole = -1;
+		return;
+	}
+	g_blocco.vuole = senza_codice();
+	if (!g_blocco.vuole)
+		return;
+	blocco_trova();
+	unsigned adesso[2];
+	blocco_guarda(adesso);
+	if (!dw_blocco_da_fare(g_blocco.vuole, prove, g_blocco.nid, adesso))
+		return;
+	/* senza il contatore niente protezione, quindi niente modifica. Lo toglie boot_thread dopo 8 secondi */
+	int scritto = -1;
+	write_int(DW_BLOCCO_PROVE, prove + 1);
+	if (read_int(DW_BLOCCO_PROVE, &scritto) <= 0 || scritto != prove + 1) {
+		g_blocco.errore = -1;
+		return;
+	}
+	SceUID a = taiInjectData(g_blocco.modid, 0, DW_BLOCCO_PUNTO_1, &CODICE, sizeof(CODICE));
+	SceUID b = a < 0 ? a : taiInjectData(g_blocco.modid, 0, DW_BLOCCO_PUNTO_2, &CODICE, sizeof(CODICE));
+	if (a >= 0 && b < 0)
+		taiInjectRelease(a); /* tutti e due i punti o nessuno */
+	g_blocco.nostro = b >= 0;
+	if (b < 0)
+		g_blocco.errore = (int)b;
+}
+
+/* Dopo 8 secondi: una riga nel registro con quello che c'è adesso in memoria. */
+static void blocco_dopo(char *msg, SceSize cap)
+{
+	unsigned adesso[2];
+	blocco_guarda(adesso);
+	dw_blocco b = dw_blocco_stato(g_blocco.vuole, g_blocco.prove, g_blocco.nid, adesso, g_blocco.nostro);
+	if (b != DW_BLOCCO_SOSPESO) /* sospeso: il contatore resta finché l'utente non lo richiede dal menu */
+		sceIoRemove(DW_BLOCCO_PROVE);
+	sceClibSnprintf(msg, cap, DW_BLOCCO_RIGA "%s", dw_blocco_parola(b));
+	log_line(msg);
+	if (g_blocco.errore) {
+		sceClibSnprintf(msg, cap, "schermata di blocco: errore 0x%08x", (unsigned)g_blocco.errore);
+		log_line(msg);
+	}
 }
 
 /* app in esecuzione: c'è la LiveArea? c'è un'app che non è di sistema? */
@@ -1014,8 +1153,13 @@ static int boot_thread(SceSize args, void *argp)
 	sceIoRemove(DW_OTA_RIPRISTINA); /* una richiesta di ripristino vale solo nell'accensione che l'ha scritta */
 	/* apertura prevista: lo schermo resta spento durante l'attesa, così dopo il
 	 * logo di avvio si vede direttamente Dreamware e non la LiveArea */
-	int fails0 = 0;
-	int armed = exists(ON_PATH) && exists(EBOOT_PATH) && read_int(FAIL_PATH, &fails0) >= 0 && fails0 < FAIL_MAX;
+	int launched = 0;
+	const int armed = g_fail.alzato;
+	/* subito, non dopo l'attesa: il client cerca questa riga anche se poi si esce per un altro motivo (SELECT) */
+	if (fail_pieno()) {
+		sceClibSnprintf(msg, sizeof(msg), "contatore boot_fail %s: " DW_RIGA_RINUNCIA, g_fail.letto < 0 ? "illeggibile" : ">= 3");
+		log_line(msg);
+	}
 
 	int select_seen = 0, livearea = 0, others = 0, la_logged = 0;
 	char names[128], prev[128];
@@ -1049,6 +1193,7 @@ static int boot_thread(SceSize args, void *argp)
 		if (sceKernelGetSystemTimeWide() - g_t0 >= MIN_WAIT_US)
 			break;
 	}
+	blocco_dopo(msg, sizeof(msg));
 	scan_apps(&livearea, &others, names, sizeof(names));
 	sceClibSnprintf(msg, sizeof(msg), "app in esecuzione: %s", names);
 	log_line(msg);
@@ -1059,14 +1204,8 @@ static int boot_thread(SceSize args, void *argp)
 	}
 	if (select_seen || select_down())
 		goto out;
-	int fails = 0;
-	int rf = read_int(FAIL_PATH, &fails);
-	if (rf < 0 || fails >= FAIL_MAX) {
-		sceClibSnprintf(msg, sizeof(msg), "contatore boot_fail %s: niente apertura (Dreamware lo azzera)",
-		                rf < 0 ? "illeggibile" : ">= 3");
-		log_line(msg);
+	if (fail_pieno())
 		goto out;
-	}
 	if (!exists(EBOOT_PATH)) {
 		log_line("Dreamware non installato: niente apertura");
 		goto out;
@@ -1075,7 +1214,6 @@ static int boot_thread(SceSize args, void *argp)
 		log_line("un'altra app è aperta: niente apertura");
 		goto out;
 	}
-	int launched = 0;
 	for (int i = 0; i < 10; i++) {
 		if (select_down()) {
 			log_line("SELECT premuto: niente apertura a questa accensione");
@@ -1086,7 +1224,8 @@ static int boot_thread(SceSize args, void *argp)
 		log_line(msg);
 		if (r >= 0) {
 			launched = 1;
-			write_int(FAIL_PATH, fails + 1); /* solo a lancio riuscito */
+			if (!armed) /* autoboot.on comparso durante l'attesa */
+				write_int(FAIL_PATH, g_fail.valore + 1);
 			/* lo schermo si riaccende quando Dreamware è fra le app in esecuzione
 			 * (al massimo DARK_MAX_US dalla partenza) */
 			while (g_dark && sceKernelGetSystemTimeWide() - g_t0 < DARK_MAX_US) {
@@ -1107,6 +1246,8 @@ static int boot_thread(SceSize args, void *argp)
 		watch_loop(msg, sizeof(msg), names, sizeof(names)); /* non ritorna */
 out:
 	display_on(); /* in ogni caso, prima di finire */
+	if (!launched)
+		fail_rimetti();
 	if (g_log >= 0) {
 		sceIoClose(g_log);
 		g_log = -1;
@@ -1129,10 +1270,12 @@ int module_start(SceSize args, void *argp)
 		return SCE_KERNEL_START_SUCCESS;
 #endif
 	g_t0 = sceKernelGetSystemTimeWide();
+	fail_alza();
+	blocco_togli();
 	/* priorità bassa, stack piccolo: nella shell si pesa il meno possibile */
 	SceUID th = sceKernelCreateThread("dwboot", boot_thread, 0xBF, 0x2000, 0, 0, NULL);
-	if (th >= 0)
-		sceKernelStartThread(th, 0, NULL);
+	if (th < 0 || sceKernelStartThread(th, 0, NULL) < 0)
+		fail_rimetti(); /* niente apertura: non c'è niente da contare */
 	return SCE_KERNEL_START_SUCCESS;
 }
 

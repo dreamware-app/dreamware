@@ -85,8 +85,9 @@ void dwo_imposta(const dwo_ganci *g);
  * niente finestra (T5 5.2). Senza giornale costa qualche stat.
  *  - tieni_in_prova: c'è il contatore della prova 4 (dwota_tieni_in_prova): un versione.in_prova senza giornale è suo;
  *  - dwps_pending: il testo di dwps.pending, NULL se non c'è; dwps_salta: ci scrive e rilegge il testo dato (vedi
- *    dw_oi_client_avvio_in). ux0:data/dreamware è fuori dalla guardia: ci pensa main.c. */
-void dwo_avvio(bool tieni_in_prova, const char *dwps_pending, bool (*dwps_salta)(void *ctx, const char *testo));
+ *    dw_oi_client_avvio_in). ux0:data/dreamware è fuori dalla guardia: ci pensa main.c;
+ *  - boot_fail: il contatore delle accensioni non finite, 0 se non c'è. */
+void dwo_avvio(bool tieni_in_prova, const char *dwps_pending, bool (*dwps_salta)(void *ctx, const char *testo), int boot_fail);
 
 /* Il registro di dwboot è di questa accensione, senza margine (dwi_dwboot_di_adesso)? Guardato una volta in dwo_avvio:
  * dopo uno standby il conto non tornerebbe più. */

@@ -39,7 +39,7 @@ Client Remote Play della PS5 per PSVITA, in casa e fuori casa: **solo Wi-Fi**, r
 | `vita/aggiorna` | **Dreamware Update** (`DRMW00002`): installazione, ritorno alla versione di prima, menu di emergenza. Nel codice e nei registri si chiama "Dreamware Aggiornamento" |
 | `vita/probe`, `vita/otaprova` | app e programma di prova, solo nella build di sviluppo |
 | `plugins/dwps` | plugin kernel: porta a Dreamware il tasto PS |
-| `plugins/dwboot` | plugin d'avvio: apre Dreamware all'accensione e, se un aggiornamento non parte, fa tornare la versione di prima |
+| `plugins/dwboot` | plugin d'avvio: apre Dreamware all'accensione e, se un aggiornamento non parte, fa tornare la versione di prima. Toglie la schermata di blocco di Sony, se non c'è un codice di sblocco |
 | `third_party/` | codice e dati di altri, ognuno con la sua licenza |
 | `chiavi/` | chiavi pubbliche degli aggiornamenti |
 

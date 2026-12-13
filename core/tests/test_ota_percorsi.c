@@ -3,6 +3,7 @@
  * dwboot letto dal client (dw_oi_dwboot_stato) e le righe che deve trovare in plugins/dwboot/main.c, guardia dei
  * file di sviluppo (vita/otaprova/otaprova_tappa4.h). Piani: piano_tappa4.md, 12 e 17.2, e piano_tappa5.md, 13. */
 #include "dwtest.h"
+#include "dwboot_ota.h"
 
 #include "ota_percorsi.h"
 #include "otaprova_guardia.h"
@@ -327,6 +328,11 @@ TEST(test_oi_dwboot_righe)
 	CHECK(strstr(t, "senza un minuto di funzionamento: mi fermo fino al riavvio\"") != NULL);
 	CHECK(strstr(t, "rifiutata per 10 secondi: mi fermo fino al riavvio\"") != NULL);
 	CHECK(strstr(t, "[%u,%u s] ") != NULL); /* istante davanti a ogni riga */
+	CHECK(strstr(t, "\"contatore boot_fail %s: \" DW_RIGA_RINUNCIA") != NULL);
+	dw_oi_dwboot s;
+	CHECK(stato("[4,2 s] dwboot 16: partito, apertura attiva\n[12,3 s] contatore boot_fail >= 3: " DW_RIGA_RINUNCIA "\n", 40000000, &s) &&
+	      s.rinuncia && !s.fermo && !s.sorveglia);
+	CHECK(stato("[4,2 s] dwboot 16: partito, apertura attiva\n[12,3 s] apertura di Dreamware: 0x00000000\n", 40000000, &s) && !s.rinuncia);
 	/* dw_oi_dwboot_valuta: il registro nasce quando dwboot parte, prima di ogni altra cosa, e dwboot non lo toglie mai */
 	const char *crea = strstr(t, "g_log = sceIoOpen(LOG_PATH, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC");
 	const char *riga = strstr(t, "\"dwboot %d: partito, %s\"");

@@ -37,11 +37,12 @@
  * shell (dw_crash_su_aspetta); la prima verifica dell'apertura che segue un crash si fa dopo 3 controlli invece
  * di 10 (DW_RIPROVA_SCANS_DOPO_OK); un nuovo tentativo rimandato per il messaggio di Sony si ricontrolla a ogni
  * controllo (dw_rimando); 15 = rifinitura di 14 dopo le prove sulla Slim: dopo l'OK al messaggio di crash la
- * prima apertura si fa alla 3ª assenza contata dall'OK, come una chiusura normale (dw_riapri), ~2-3 s dopo OK.
+ * prima apertura si fa alla 3ª assenza contata dall'OK, come una chiusura normale (dw_riapri), ~2-3 s dopo OK; 16 = le
+ * regole di 15, e in più toglie la schermata di blocco di Sony (dwboot_blocco.h).
  * Numero d'interfaccia, non la versione di Dreamware (DW_VERSIONE, generata da CMake): il client lo confronta
  * con quello nel registro (DW_DWBOOT_MINIMO, avviso di un dwboot più vecchio), quindi cresce solo quando
  * cambia dwboot. */
-#define DW_DWBOOT_NUMERO 15
+#define DW_DWBOOT_NUMERO 16
 #ifdef DW_PROVA_DWBOOT
 /* varianti di prova (solo sviluppo, CMakeLists.txt principale): numero vero + 100 */
 enum { DW_DWBOOT_NUMERO_PROVA = DW_DWBOOT_NUMERO + 100 };
@@ -49,8 +50,22 @@ enum { DW_DWBOOT_NUMERO_PROVA = DW_DWBOOT_NUMERO + 100 };
 #define DW_DWBOOT_NUMERO DW_DWBOOT_NUMERO_PROVA
 #endif
 /* il client vuole almeno questo nel registro per le prove della strada B (10 = prima della revisione, con
- * le regole vecchie; 11 e 12 hanno le stesse regole, da 13 a 15 le correggono senza cambiare i segni) */
+ * le regole vecchie; 11 e 12 hanno le stesse regole, da 13 a 16 le correggono senza cambiare i segni) */
 #define DW_DWBOOT_MINIMO 11
+
+/* dwboot 16: boot_fail si alza appena parte, prima di aspettare la shell, non più solo quando l'apertura riesce. Così conta anche
+ * una shell che va in crash nei primi secondi: alla quarta accensione non si apre niente, e un aggiornamento in prova torna indietro
+ * (dw_oi_client_avvio_in.dwboot_fermo). Se poi dwboot non apre Dreamware (SELECT, un'altra app, lancio rifiutato) rimette quello di
+ * prima. scripts/controlla-plugin.ps1 ferma un dwboot dal 16 in poi senza questo #define.
+ * Valore da scrivere, o -1 = non scrivere. letto: 1 = valore è quello del file, 0 = il file non c'è, -1 = non si legge. */
+#define DW_DWBOOT_CONTA_PRIMA 1
+#define DW_BOOT_FAIL_MAX 3
+/* fine della riga con cui dwboot dice che per questo non apre Dreamware: il client la cerca (dw_oi_dwboot_stato) */
+#define DW_RIGA_RINUNCIA "niente apertura (Dreamware lo azzera)"
+static inline int dw_conta_prima(int on, int eboot, int letto, int valore)
+{
+	return on && eboot && letto >= 0 && valore < DW_BOOT_FAIL_MAX ? valore + 1 : -1;
+}
 
 /* Righe di misura di dwboot 12 ("[s,d s] misura: ..."): solo osservazione, nessuna decisione. dwboot 13
  * non le scrive più; il client le salta ancora nei conteggi del riepilogo (dw_riga_misura), per un

@@ -118,7 +118,8 @@ static void tabella(void)
 			CHECK(strchr(t, '\n') == NULL && strchr(t, '\t') == NULL && strstr(t, "  ") == NULL);
 			CHECK(t[0] != ' ' && t[strlen(t) - 1] != ' ');
 			/* i simboli dei tasti si disegnano solo nei sottotitoli: nelle finestre uscirebbero così come sono */
-			CHECK((strchr(t, '{') != NULL) == (id == OTT_T_PS_SOTTO || id == OTT_T_AP_SOTTO_NO || id == OTT_T_AP_SOTTO_A_MANO));
+			CHECK((strchr(t, '{') != NULL) == (id == OTT_T_PS_SOTTO || id == OTT_T_AP_SOTTO_NO || id == OTT_T_AP_SOTTO_A_MANO ||
+			                                       id == OTT_T_BL_SOTTO_NO));
 		}
 		if (en && en[0])
 			CHECK(valori(en, ve) && strcmp(vi, ve) == 0);
@@ -428,7 +429,7 @@ static void sottotitoli(void)
 	ott_sottotitolo(t, sizeof(t), OTT_IT, &e, "0.2");
 	CHECK_STR(t, "Versione 0.2 · aggiornamento pronto da installare");
 	/* le altre voci del menu */
-	static const int VOCI[] = {OTT_T_AGGIORNAMENTI, OTT_T_AUTO, OTT_T_PS_VOCE, OTT_T_AP_VOCE},
+	static const int VOCI[] = {OTT_T_AGGIORNAMENTI, OTT_T_AUTO, OTT_T_PS_VOCE, OTT_T_AP_VOCE, OTT_T_BL_VOCE},
 	                 RIGHE[] = {OTT_T_AUTO_SI, OTT_T_AUTO_NO, OTT_T_PS_SOTTO};
 	for (int l = 0; l < OTT_LINGUE; l++) {
 		for (size_t i = 0; i < DW_ARRAY_LEN(VOCI); i++)
@@ -437,6 +438,7 @@ static void sottotitoli(void)
 			CHECK(caratteri(ott_testo(l, RIGHE[i])) <= RIGA_MAX);
 		for (int s = AVV_DA_RIAVVIARE; s <= AVV_NON_SI_PUO; s++)
 			CHECK(caratteri(ott_testo(l, ott_apertura_sotto((avv_stato)s))) <= 50); /* come quelli che ci stanno già */
+		CHECK(caratteri(ott_testo(l, OTT_T_BL_SOTTO_NO)) <= 50 && caratteri(ott_testo(l, OTT_T_BL_SOTTO_ASPETTA)) <= 50);
 	}
 	CHECK_STR(ott_testo(OTT_IT, ott_apertura_sotto(AVV_DA_ATTIVARE)), "No: {X} per attivarla");
 	CHECK_STR(ott_testo(OTT_IT, ott_apertura_sotto(AVV_DA_RIAVVIARE)), "Riavvia la PSVITA per finire");
@@ -861,6 +863,30 @@ static void apertura(void)
 		CHECK(strstr(ott_testo(l, OTT_T_PERCHE_DWBOOT_MAI), ott_testo(l, OTT_T_AP_VOCE)) != NULL);
 }
 
+/* ------------------------------------------------------------ Dreamware > Blocco della PSVITA */
+
+static void blocco(void)
+{
+	static const frasi CASI[OTT_BL_FINESTRE] = {
+		[OTT_BL_RIPROVA] = {"Riprovare a togliere il blocco?", "L'accensione non finiva, e l'ho lasciato.",
+		                    "Se succede ancora, lo lascio di nuovo.", "Riprova", "", "Annulla"},
+		[OTT_BL_FATTO] = {"Vale dal prossimo riavvio", "Riavvia la PSVITA per finire.", "", "Riavvia ora", "", "Più tardi"},
+	};
+	ott_finestra f;
+	for (int q = 0; q < OTT_BL_FINESTRE; q++)
+		for (int l = 0; l < OTT_LINGUE; l++) {
+			ott_blocco(&f, l, (ott_blocco_quale)q);
+			finestra_ok(&f, "blocco", q);
+			if (l == OTT_IT)
+				confronta(&f, &CASI[q], "blocco", q);
+		}
+	/* di solito non c'è niente da scegliere: la voce c'è solo quando dwboot ha smesso di toglierlo */
+	for (int b = DW_BLOCCO_IGNOTO; b < DW_BLOCCO_STATI; b++) {
+		CHECK(ott_blocco_voce((dw_blocco)b) == (b == DW_BLOCCO_SOSPESO));
+		CHECK(!ott_blocco_aspetta((dw_blocco)b, true) && ott_blocco_aspetta((dw_blocco)b, false) == (b == DW_BLOCCO_SOSPESO));
+	}
+}
+
 TEST(test_ota_testi)
 {
 	tabella();
@@ -874,4 +900,5 @@ TEST(test_ota_testi)
 	delicata();
 	licenza();
 	apertura();
+	blocco();
 }

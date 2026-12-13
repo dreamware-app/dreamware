@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Compila per PS Vita con VitaSDK (installato in C:\dev\vitasdk).
 # Uso:  powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1 [-Pubblica [-Uscita]] [-BuildDir CARTELLA]
-#       powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1 -ProvaSerie 11 [-ProvaAggiorna]
+#       powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1 -ProvaSerie 12 [-ProvaAggiorna]
 #           [-ProvaFormato 2] [-ProvaDwps sano|inattivo|fermo] [-ProvaDwboot sano|muto]
 #  senza -Pubblica: build di SVILUPPO (DW_SVILUPPO=ON) in build-vita: strumenti di sviluppo,
 #   chiave OTA di prova, canale prova, otaprova.self nel VPK
@@ -115,6 +115,7 @@ $testiLicenze = @(
     'LICENSE-FreeType-bdf.txt'
     'LICENSE-FreeType-pcf.txt'
     'LICENSE-GCC-exception.txt'
+    'LICENSE-GPL-3.0.txt'
     'LICENSE-LGPL-2.1.txt'
     'LICENSE-libpng.txt'
     'LICENSE-newlib.txt'

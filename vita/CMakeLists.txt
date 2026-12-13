@@ -210,12 +210,15 @@ vita_create_self(dwps.skprx dwps UNSAFE)
 # --- plugin d'avvio dwboot: apre Dreamware all'accensione (plugins/dwboot, *main di SceShell) ---
 add_executable(dwboot ../plugins/dwboot/main.c)
 target_link_libraries(dwboot
+  taihen_stub
   SceAppMgr_stub
   ScePower_stub
   SceAVConfig_stub
   SceCtrl_stub
   SceIofilemgr_stub
   SceLibKernel_stub
+  SceKernelModulemgr_stub
+  SceRegistryMgr_stub
   SceKernelThreadMgr_stub
   gcc)
 # plugin utente: niente libc né file di avvio dell'app (solo funzioni del sistema)

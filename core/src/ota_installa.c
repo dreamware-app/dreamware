@@ -1573,17 +1573,18 @@ dw_oi_prepara_esito dw_oi_prepara(dw_oi_fs *fs, const dw_oi_cartelle *c, dw_oi_g
 
 /* ------------------------------------------------------------ client */
 
-/* Un plugin nuovo ha bloccato la PSVITA: il caricamento di dwps non è mai tornato, o troppe partite non sono mai
- * tornate al menu. */
-static bool plugin_guasto(const dw_oi_giornale *g, const char *dwps_pending)
+/* Un plugin nuovo ha bloccato la PSVITA: il caricamento di dwps non è mai tornato, troppe partite non sono mai tornate al
+ * menu, o con il dwboot nuovo troppe accensioni non sono arrivate in fondo. */
+static bool plugin_guasto(const dw_oi_giornale *g, const char *dwps_pending, bool dwboot_fermo)
 {
 	const dw_oi_voce *ps = dw_oi_cambia(g, DW_OI_DWPS);
 	return dw_oi_plugin_da_provare(g) &&
-	       (g->partite >= DW_OI_PARTITE_MAX || (ps && dw_oi_dwps_pending_di(dwps_pending, ps->sha_n)));
+	       (g->partite >= DW_OI_PARTITE_MAX || (dwboot_fermo && g->fase == DW_OI_PROVA && dw_oi_cambia(g, DW_OI_DWBOOT)) ||
+	        (ps && dw_oi_dwps_pending_di(dwps_pending, ps->sha_n)));
 }
 
 dw_oi_avvio dw_oi_decidi_avvio(const dw_oi_giornale *g, bool illeggibile, bool elenco, uint32_t serie, bool l,
-                               bool in_prova, bool richiesta_rimasta, const char *dwps_pending)
+                               bool in_prova, bool richiesta_rimasta, const char *dwps_pending, bool dwboot_fermo)
 {
 	dw_oi_avvio d;
 	memset(&d, 0, sizeof(d));
@@ -1618,7 +1619,7 @@ dw_oi_avvio dw_oi_decidi_avvio(const dw_oi_giornale *g, bool illeggibile, bool e
 		d.azione = DW_OI_A_SCARTA;
 		return d;
 	}
-	if (plugin_guasto(g, dwps_pending)) {
+	if (plugin_guasto(g, dwps_pending, dwboot_fermo)) {
 		if (ritorno_da_solo(g)) {
 			d.azione = DW_OI_A_PASSA;
 			d.riprese = g->riprese + 1;
@@ -1907,7 +1908,7 @@ void dw_oi_client_avvio(dw_oi_fs *fs, const dw_oi_cartelle *c, const dw_oi_clien
 	bool in_prova = !assente(fs, c->in_prova);
 	bool elenco = e->giornale < 0 && !in->l && dw_oi_elenco_carica(fs, c, g);
 	dw_oi_avvio d = dw_oi_decidi_avvio(e->giornale == 1 ? g : NULL, e->giornale < 0, elenco, in->serie, in->l, in_prova,
-	                                   in->richiesta_rimasta, in->dwps_pending);
+	                                   in->richiesta_rimasta, in->dwps_pending, in->dwboot_fermo);
 	e->azione = d.azione;
 	e->finestra = d.finestra;
 	if (d.tieni_plugin && !tieni_plugin(fs, c, in, g))
@@ -2357,6 +2358,8 @@ bool dw_oi_dwboot_stato(const char *txt, size_t n, uint64_t now_us, dw_oi_dwboot
 		}
 		if (contiene(q, fine, "mi fermo"))
 			s->fermo = true;
+		if (contiene(q, fine, "niente apertura (Dreamware lo azzera)")) /* DW_RIGA_RINUNCIA */
+			s->rinuncia = true;
 	}
 	if (s->sorveglia && !s->futuro)
 		s->eta_us = now_us - t_sorv;

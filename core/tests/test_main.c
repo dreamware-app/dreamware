@@ -270,6 +270,7 @@ TEST(test_oi_dwboot_valuta);
 TEST(test_avvio_riga);
 TEST(test_avvio_riga_lunghezze);
 TEST(test_avvio_auto);
+TEST(test_blocco);
 TEST(test_oi_guardia_sviluppo);
 TEST(test_ot4_opzioni);
 TEST(test_ot4_guasti);
@@ -545,6 +546,7 @@ static const struct {
 	{"avvio_riga", test_avvio_riga},
 	{"avvio_riga_lunghezze", test_avvio_riga_lunghezze},
 	{"avvio_auto", test_avvio_auto},
+	{"blocco", test_blocco},
 	{"oi_guardia_sviluppo", test_oi_guardia_sviluppo},
 	{"ot4_opzioni", test_ot4_opzioni},
 	{"ot4_guasti", test_ot4_guasti},
