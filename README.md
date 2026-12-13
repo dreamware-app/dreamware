@@ -8,6 +8,8 @@
 
 **Version 1.0 has menus in Italian only. English comes with an update.** Until then this page gives each Italian label with its meaning in parentheses.
 
+![The Dreamware home page: a PS5 that is on, ready to be picked](docs/img/console.png)
+
 - Up to 60 frames per second, with as little delay as possible.
 - The PSVITA's PS button works like the one on the controller.
 - You can also play away from home, over a direct connection to your PS5.
@@ -94,6 +96,14 @@ In-game > Rear touch pad).
 | **In gioco** (In-game) | Qualità video (Video quality), Immagine senza tearing (Tear-free image), Statistiche a schermo (On-screen stats), Microfono (Microphone), Soglia del microfono (Microphone threshold), Tasti dorsali (Shoulder buttons), Touch posteriore (Rear touch pad) |
 | **PSVITA** | Spegni (Turn off), Riavvia (Restart), Luminosità (Brightness), Impostazioni della PSVITA (PSVITA settings: Wi-Fi, Bluetooth, clock) |
 | **Dreamware** | Tema (Theme: Graphite or PS1 Gray), sounds, background, Aggiornamenti (Updates), Controllo automatico (Automatic check), Licenza (License), Crediti (Credits). Apertura automatica (Automatic start) is there only until it is on |
+
+| In gioco (In-game) | PSVITA |
+|---|---|
+| ![The In gioco page](docs/img/in-gioco.png) | ![The PSVITA page](docs/img/psvita.png) |
+| **Dreamware** | **Grigio PS1 (PS1 Gray) theme** |
+| ![The Dreamware page](docs/img/dreamware.png) | ![The Console page with the Grigio PS1 theme](docs/img/tema-grigio.png) |
+
+These pictures come from the screen of a PSVITA. The PS5 you see is an example.
 
 - **Qualità video (Video quality):** Risparmio (Saver, 6 Mbit/s), Bilanciata (Balanced, 10, the default), Alta (High, 15), Ultra (20, with a little more delay).
   If the picture stutters, go down one level.

@@ -6,6 +6,8 @@
 
 *Dreamware è un progetto indipendente. Non è fatto, approvato o sostenuto da Sony, e non è affiliato a Sony.*
 
+![La pagina iniziale di Dreamware: una PS5 accesa, pronta da scegliere](docs/img/console.png)
+
 - Immagine fino a 60 fotogrammi al secondo, con il ritardo più basso possibile.
 - Il tasto PS della PSVITA funziona come quello del controller.
 - Si gioca anche fuori casa, con un collegamento diretto alla tua PS5.
@@ -90,6 +92,14 @@ Puoi scambiare L e R con L1 e R1 (**In gioco > Tasti dorsali**) e spostare le zo
 | **In gioco** | Qualità video, Immagine senza tearing, Statistiche a schermo, Microfono, Soglia del microfono, Tasti dorsali, Touch posteriore |
 | **PSVITA** | Spegni, Riavvia, Luminosità, Impostazioni della PSVITA (Wi-Fi, Bluetooth, ora) |
 | **Dreamware** | Tema (Grafite o Grigio PS1), suoni, sfondo, Aggiornamenti, Controllo automatico, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
+
+| In gioco | PSVITA |
+|---|---|
+| ![La pagina In gioco](docs/img/in-gioco.png) | ![La pagina PSVITA](docs/img/psvita.png) |
+| **Dreamware** | **Tema Grigio PS1** |
+| ![La pagina Dreamware](docs/img/dreamware.png) | ![La pagina Console con il tema Grigio PS1](docs/img/tema-grigio.png) |
+
+Le immagini vengono dallo schermo di una PSVITA. La PS5 che si vede è un esempio.
 
 - **Qualità video:** Risparmio (6 Mbit/s), Bilanciata (10, di serie), Alta (15), Ultra (20, con un po' più di ritardo). Se l'immagine va a scatti, scendi
   di un livello.
