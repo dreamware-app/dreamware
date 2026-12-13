@@ -1,0 +1,11 @@
+# Valori del PC di chi sviluppa, che non stanno nei sorgenti. Tutti facoltativi.
+# Copia questo file in locale.txt, nella stessa cartella, e riempi le righe che servono: git ignora locale.txt.
+# Una riga per valore, chiave=valore. Le righe che cominciano con # sono commenti.
+
+# Indirizzo della PSVITA di sviluppo nella rete di casa: scripts/deploy-vita.ps1, prova-locale.ps1, color-compare.js e
+# riepilogo-partita.js lo usano quando non si scrive sulla riga di comando.
+vita_ip=
+
+# Repository GitHub delle prove degli aggiornamenti (canale prova), proprietario/repository. Entra solo nelle build di
+# sviluppo e nei programmi per il PC, mai nella build pubblica. Vuoto: il canale prova non ha un indirizzo.
+repo_prova=

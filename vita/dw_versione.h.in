@@ -1,0 +1,26 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Dreamware — la versione, generata da CMake (configure_file in vita/CMakeLists.txt) dai tre set()
+ * del CMakeLists.txt principale: la versione si cambia solo lì, mai nel file generato.
+ *
+ * La include solo il client (Crediti, registro): dwboot e Dreamware Aggiornamento no, così versione e
+ * serie restano fuori dai loro byte e un aggiornamento che non li cambia non li sostituisce (specifica
+ * OTA tappa 2, 7a; Dreamware Aggiornamento legge la sua versione dal proprio versione.txt). I numeri
+ * d'interfaccia dei plugin restano a parte (DWPS_VERSION in plugins/dwps/dwps.h, DW_DWBOOT_NUMERO in
+ * plugins/dwboot/dwboot_ota.h).
+ */
+#ifndef DW_VERSIONE_H
+#define DW_VERSIONE_H
+
+/* versione per l'utente, "maggiore.minore" (anche in versione.txt e, come "XX.YY", nel param.sfo) */
+#define DW_VERSIONE "@DW_VERSIONE@"
+/* serie: cresce di 1 a ogni versione pubblicata (gli aggiornamenti confrontano questo numero) */
+#define DW_SERIE @DW_SERIE@
+/* formato dei dati in ux0:data/dreamware che questa versione sa leggere */
+#define DW_FORMATO_DATI @DW_FORMATO_DATI@
+/* build di sviluppo (1: strumenti di sviluppo e chiave OTA di prova, canale prova) o pubblica (0):
+ * opzione DW_SVILUPPO del CMakeLists.txt principale; anche in versione.txt come build=sviluppo|pubblica */
+#define DW_BUILD_SVILUPPO @DW_BUILD_SVILUPPO@
+/* le stesse cose in una riga, per la testa dei registri su file (ultima_partita.log, ota.log) */
+#define DW_VERSIONE_TESTO "Dreamware @DW_VERSIONE@ (serie @DW_SERIE@, build @DW_BUILD@)"
+
+#endif

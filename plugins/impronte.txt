@@ -1,0 +1,7 @@
+# Impronte (SHA-256) dei plugin, una riga per numero: plugin, numero, impronta.
+# Numeri: DWPS_VERSION in dwps/dwps.h, DW_DWBOOT_NUMERO in dwboot/dwboot_ota.h. Byte cambiati = numero
+# alzato e riga nuova, nello stesso commit: lo controlla scripts/controlla-plugin.ps1, che stampa la riga da
+# aggiungere. Le righe si aggiungono soltanto: quelle di una versione già uscita non si cambiano mai.
+# Compilatore: GCC 15.2.0 di VitaSDK (un altro VitaSDK cambia i byte anche con gli stessi sorgenti).
+dwps 3 03c7f384b8c9e0d9d7254215dbc27664c3107a52a93172eb09c5099b595b10dd
+dwboot 15 6e85bac5ec68f9de817485553f04d220ef1cb8f217bb1ef0d511698d373988d4

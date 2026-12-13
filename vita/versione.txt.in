@@ -1,0 +1,4 @@
+versione=@DW_VERSIONE@
+serie=@DW_SERIE@
+formato_dati=@DW_FORMATO_DICHIARATO@
+build=@DW_BUILD@

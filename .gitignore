@@ -1,0 +1,53 @@
+# build
+build/
+build-*/
+out/
+*.o
+*.obj
+*.a
+*.lib
+*.exe
+*.elf
+*.velf
+*.self
+*.vpk
+*.skprx
+*.suprx
+
+# editor
+.vscode/
+.idea/
+*.swp
+
+# sessioni degli strumenti sul PC
+.claude/
+
+# valori di questo PC: indirizzo della PSVITA, repository delle prove (locale.esempio.txt)
+locale.txt
+
+# dati locali (registrazioni console, chiavi personali, log)
+*.dwreg
+*.dwreg.tmp
+dw-hosts.ini
+logs/
+*.log
+regist-*.bin
+# ID account PSN (copiato dalla PSVITA o scritto a mano)
+account*.dat
+account.txt
+# registrazioni della rete e memoria di un programma andato in crash: dentro ci sono chiavi e token
+*.pcap*
+*.etl
+*.psp2dmp
+*.h264
+*.opus
+*.mkv
+# token PSN di sviluppo (dwcli psn-login / psn-refresh): segreti
+psn-token.dat
+psn-token.dat.tmp
+psn-token.lock
+psn-token-*
+# chiavi private degli aggiornamenti OTA (docs/FIRMA.md): mai nel repository, neanche per sbaglio
+*.key.pem
+*.key
+*.tmp.pem

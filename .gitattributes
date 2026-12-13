@@ -1,0 +1,7 @@
+# Fine riga LF ovunque (gli script bash si rompono con CRLF), CRLF solo per PowerShell/batch.
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# chiavi pubbliche OTA (chiavi/*.pem): sempre LF, CMake le converte in DER (cmake/ota_chiavi.cmake)
+chiavi/*.pem text eol=lf
