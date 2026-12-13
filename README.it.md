@@ -138,7 +138,7 @@ l'accensione. Prima di confermare:
 
 1. Collega il caricatore e leggi bene l'avviso a schermo.
 2. Tieni a portata di mano la pagina [Ripristino](docs/INSTALLAZIONE.md#ripristino-cosa-vedi-cosa-fai), su un altro schermo.
-3. Se usi una microSD, fai prima la [prova con L](docs/INSTALLAZIONE.md#b2-prova-la-microsd-con-l).
+3. Se usi una microSD, leggi prima [Accendere senza plugin](docs/INSTALLAZIONE.md#accendere-senza-plugin).
 
 ## Problemi noti e segnalazioni
 

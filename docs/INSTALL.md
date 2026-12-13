@@ -42,8 +42,8 @@ You also need:
 
 ## A. Prepare the PSVITA
 
-This part follows [vita.hacks.guide](https://vita.hacks.guide), a guide maintained by other people. Here you find the right order and what we learned
-ourselves. **If our guide and that one disagree, follow that one:** it is updated more often.
+This part follows [vita.hacks.guide](https://vita.hacks.guide), a guide maintained by other people. Here you find the steps in the right order.
+**If the two guides disagree, follow vita.hacks.guide:** it is updated more often.
 
 ### A1. Check the model and the software
 
@@ -106,8 +106,8 @@ last.
 
 ### A6. Move to 3.65 with Enso
 
-The full page is [Installing Enso](https://vita.hacks.guide/installing-enso). **This is the delicate step.** Do not put the PSVITA into standby, do not
-unplug the charger and **do not hold L or R while the installer opens**: it would skip the safety checks.
+The full page is [Installing Enso](https://vita.hacks.guide/installing-enso). **This is the delicate step.** Do not put the PSVITA into standby and
+do not unplug the charger.
 
 1. Open **VitaDeploy**.
 2. Choose **Install a different OS**.
@@ -127,9 +127,6 @@ repeat this step.
 
 1. Open **Settings > System > System Information**: the version must be **3.65**.
 2. Open **Settings > HENkaku Settings** and look for the check mark on **Enable Unsafe Homebrew**. If it is missing, add it.
-3. Learn the safety exit now: turn off the PSVITA, **hold L** and turn it on, holding L until you see the bubbles. Started this way, the PSVITA skips
-   all plugins.
-4. Turn it off and on again without touching anything: the plugins are back.
 
 ### A8. Stop the system updates
 
@@ -148,15 +145,12 @@ VitaShell is a program that copies, opens and deletes files.
 
 ### A10. Fix Wi-Fi and clock
 
-After moving to 3.65 our PSVITA kept losing Wi-Fi. These steps solved it.
+After moving to 3.65, Wi-Fi may drop often. These steps prevent it.
 
 1. Open **Settings > Network > Wi-Fi Settings** and delete the saved network.
 2. Connect to the network again with its password.
-3. Open **Settings > Power Save Settings** and look for the check mark on **Use Wi-Fi in Power Save Mode**. Without it, our PSVITA lost Wi-Fi whenever the
-   screen dimmed.
+3. Open **Settings > Power Save Settings** and look for the check mark on **Use Wi-Fi in Power Save Mode**. If it is missing, add it.
 4. Open **Settings > Date & Time** and check that date and time are right. With a wrong clock, the PSN account and the updates do not work.
-
-Sometimes, after a restart, you have to reconnect Wi-Fi by hand from **Settings > Network > Wi-Fi Settings**.
 
 ## B. Only if you use a microSD card
 
@@ -172,15 +166,6 @@ The full guide is [YAMT](https://vita.hacks.guide/yamt). Skip its section II: YA
 3. Do section III: copy everything from `ux0:` to `uma0:`.
 4. Do section IV: the microSD card becomes `ux0:`.
 5. Turn the PSVITA on again. VitaShell must still be among the bubbles.
-
-### B2. Test the microSD card with L
-
-1. Turn off the PSVITA. Hold **L** and turn it on.
-2. See if VitaShell is still among the bubbles.
-3. Turn it off and on normally.
-
-**If the bubbles disappear with L,** the microSD card is mounted by a plugin. You can still play, but after a failure the recovery with L cannot find
-Dreamware Update. In that case the internal memory or a Sony card is a better choice.
 
 ## C. Install Dreamware
 
@@ -267,8 +252,8 @@ If something went differently:
 - **You chose "Non ora" (Not now), or the question did not appear:** in the menu go to **Dreamware > Apertura automatica** (Automatic start) and press X.
   If this entry is not there, automatic start is already on.
 - **You chose "Più tardi" (Later):** automatic start begins when you restart the PSVITA.
-- **Dreamware did not open after the restart:** open it from its bubble and leave it open for a minute. Then restart the PSVITA without holding any
-  button. If that is not enough, do step D2.
+- **Dreamware did not open after the restart:** open it from its bubble and leave it open for a minute. Then restart the PSVITA. If that is not
+  enough, do step D2.
 - **"Apertura automatica non attivata" (Automatic start not turned on) appears:** do step D2. If the message says that `config.txt` "può essere
   rovinato" (may be damaged), first [put the previous file back](#put-the-previous-file-back).
 
@@ -278,7 +263,7 @@ lines stay as they were. Next to it there is a copy of the file as it was before
 **To skip the automatic start once,** hold SELECT while the PSVITA starts.
 
 **Optional:** the [NoLockScreen](https://github.com/TheOfficialFloW/VitaTweaks/releases/tag/NoLockScreen) plugin by TheFloW removes the PSVITA lock
-screen. It is not ours, and it also removes the passcode.
+screen. It also removes the passcode, if you use one.
 
 ### D2. By hand, only if Dreamware cannot do it
 
@@ -412,8 +397,8 @@ With automatic start on, the PS button is locked in the Dreamware menu. To reach
 1. Open the **Dreamware** category and go to **Crediti** (Credits).
 2. Press **X 20 times**, without pausing for more than 3 seconds. After a while it shows how many are left ("Ancora N").
 
-Dreamware closes. It stays closed until you open it again from its bubble or restart the PSVITA. **If Dreamware does not open at all,** turn off the PSVITA, hold **L** and turn it on: you reach the
-bubbles.
+Dreamware closes. It stays closed until you open it again from its bubble or restart the PSVITA. **If Dreamware does not open at all,** follow
+[Start without plugins](#start-without-plugins).
 
 ### F2. Reinstall the VPK files
 
@@ -509,16 +494,21 @@ The PSVITA stays modified. To go back to the original software, read [Uninstalli
 ### Force it off
 
 1. Hold the power button.
-2. Let go **as soon as the screen turns off**: on our PSVITA it takes about 10 seconds. If you hold it longer, safe mode may appear.
+2. Let go **as soon as the screen turns off**: it takes about 10 seconds. If you hold it longer, safe mode may appear.
 3. Turn it on with a normal press.
 
 ### Start without plugins
+
+Started this way, the PSVITA skips all plugins and reaches the bubbles, even if Dreamware does not open.
 
 1. Turn off the PSVITA.
 2. Hold **L** and turn it on. Let go of L when you see the bubbles.
 3. Open **Dreamware Update** and choose **Restore the previous version**, if the trouble started with an update.
 4. If instead the trouble started right after part D, [put the previous file back](#put-the-previous-file-back).
 5. Restart without touching anything.
+
+**If you use a microSD card** and Dreamware Update is not there at point 2, the microSD card is mounted by a plugin: the recovery cannot be done from there. You can
+check this before you need it, with points 1 and 2. If it is not there, the internal memory or a Sony card is a better choice.
 
 ### Put the previous file back
 
@@ -562,4 +552,4 @@ Pages read on 13 December 2026. If one has changed, follow the page.
   [safe mode (in Japanese)](https://www.playstation.com/ja-jp/support/hardware/psvita-safe-mode/).
 - [taiHEN](https://www.gamebrew.org/wiki/TaiHEN_Vita): which `config.txt` counts, and the L button.
 - [VitaShell](https://github.com/TheOfficialFloW/VitaShell): editor buttons and FTP connection.
-- The rest comes from our own tests on a PSVITA Slim and from Dreamware's code.
+- The rest comes from tests on a PSVITA Slim and from Dreamware's code.

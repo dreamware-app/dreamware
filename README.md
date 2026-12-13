@@ -141,7 +141,7 @@ starts. Before you confirm:
 
 1. Connect the charger and read the notice on the screen carefully.
 2. Keep the [Recovery](docs/INSTALL.md#recovery-what-you-see-what-to-do) page at hand, on another screen.
-3. If you use a microSD card, do the [test with L](docs/INSTALL.md#b2-test-the-microsd-card-with-l) first.
+3. If you use a microSD card, read [Start without plugins](docs/INSTALL.md#start-without-plugins) first.
 
 ## Known issues and reports
 
