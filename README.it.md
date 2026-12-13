@@ -43,8 +43,13 @@ Tre cose da sapere prima di cominciare:
 2. **Non c'è nessuna garanzia.** Dreamware è gratuito e viene dato così com'è.
 3. **Dopo la modifica non aggiornare mai il software di sistema della PSVITA.**
 
-I file da installare sono nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest). Con la PSVITA già pronta (3.65 con HENkaku Enso) bastano
-pochi minuti: copi due file, li installi, apri Dreamware e premi **Attiva**.
+**Scarica i due file da installare:**
+
+- [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
+- [dreamware-update.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware-update.vpk)
+
+Servono tutti e due. Con la PSVITA già pronta (3.65 con HENkaku Enso) bastano pochi minuti: copi i due file, li installi, apri Dreamware e premi
+**Attiva**. Le novità sono nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest).
 
 ## Primo avvio
 

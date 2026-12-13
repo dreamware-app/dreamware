@@ -184,11 +184,14 @@ Dreamware Update. In quel caso è meglio la memoria interna o una scheda Sony.
 
 ### C1. Scarica i due file
 
-1. Sul PC apri la [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest).
-2. Scarica `dreamware.vpk` e `dreamware-update.vpk`.
+Sul PC clicca i due nomi, il download parte subito:
 
-Servono tutti e due: il primo è Dreamware, il secondo è **Dreamware Update**, l'app che installa gli aggiornamenti e ripara Dreamware. Gli altri
-file della pagina li usa Dreamware da solo: non scaricarli.
+1. [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
+2. [dreamware-update.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware-update.vpk)
+
+Servono tutti e due: il primo è Dreamware, il secondo è **Dreamware Update**, l'app che installa gli aggiornamenti e ripara Dreamware. Li
+trovi anche nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest), sotto **Assets**: gli altri file della pagina li usa Dreamware da solo, non
+scaricarli.
 
 Se vuoi, prima di copiarli puoi controllare che siano quelli veri: passo [C5](#c5-facoltativo-controlla-che-i-file-siano-quelli-veri).
 
