@@ -30,6 +30,8 @@ Read these lines even if you are in a hurry: they keep you out of serious troubl
 - **Do not remove or change the plugins that VitaDeploy installs** (plugins are small extras that load at startup). They do not get in Dreamware's
   way, and some of them handle the memory.
 - **Dreamware has been tested on the original model (PCH-1000) and on the Slim (PCH-2000).** The PS TV has not been tested.
+- **On a Japanese PSVITA the confirm button can be O instead of X.** If X cancels or goes back, swap the two buttons in the PSVITA menus, in
+  VitaDeploy and in VitaShell: where the guide says X press O, and where it says O press X. In the Dreamware menus you always confirm with X.
 
 You also need:
 
@@ -565,4 +567,4 @@ Pages read on 13 December 2026. If one has changed, follow the page.
   [safe mode (in Japanese)](https://www.playstation.com/ja-jp/support/hardware/psvita-safe-mode/).
 - [taiHEN](https://www.gamebrew.org/wiki/TaiHEN_Vita): which `config.txt` counts, and the L button.
 - [VitaShell](https://github.com/TheOfficialFloW/VitaShell): editor buttons and FTP connection.
-- The rest comes from tests on a PSVITA Slim and from Dreamware's code.
+- The rest comes from tests on the Slim and on the original model, and from Dreamware's code.
