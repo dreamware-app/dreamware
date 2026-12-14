@@ -28,6 +28,8 @@ Leggi queste righe anche se hai fretta: evitano i guai seri.
 - **Non togliere e non cambiare i plugin che installa VitaDeploy** (i plugin sono piccole aggiunte che partono all'accensione). A Dreamware non
   danno fastidio, e alcuni servono alla memoria.
 - **Dreamware è stato provato sulla Fat (PCH-1000) e sulla Slim (PCH-2000).** La PS TV non è stata provata.
+- **Su una PSVITA giapponese il tasto di conferma può essere O invece di X.** Se X annulla o torna indietro, nei menu della PSVITA, in VitaDeploy e
+  in VitaShell scambia i due tasti: dove la guida dice X premi O, e dove dice O premi X. Nei menu di Dreamware si conferma sempre con X.
 
 Ti servono anche:
 
@@ -560,4 +562,4 @@ Pagine lette il 13 dicembre 2026. Se una è cambiata, vale la pagina.
   [modalità provvisoria (in giapponese)](https://www.playstation.com/ja-jp/support/hardware/psvita-safe-mode/).
 - [taiHEN](https://www.gamebrew.org/wiki/TaiHEN_Vita): quale `config.txt` vale e il tasto L.
 - [VitaShell](https://github.com/TheOfficialFloW/VitaShell): tasti dell'editor e collegamento FTP.
-- Il resto viene dalle prove su una PSVITA Slim e dal codice di Dreamware.
+- Il resto viene dalle prove sulla Slim e sulla Fat, e dal codice di Dreamware.
