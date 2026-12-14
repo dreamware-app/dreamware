@@ -17,8 +17,13 @@ typedef int64_t SceOff;
 typedef unsigned SceSize;
 typedef int SceSSize;
 typedef struct {
+	unsigned short year, month, day, hour, minute, second;
+	unsigned microsecond;
+} SceDateTime;
+typedef struct {
 	SceOff st_size;
 	unsigned st_mode; /* solo da sceIoDread con FS.sottocartelle */
+	SceDateTime st_ctime; /* solo da sceIoGetstat: FS.anno */
 } SceIoStat;
 typedef struct {
 	SceIoStat d_stat;
@@ -98,6 +103,7 @@ static struct {
 	/* cartelle: se cartelle_vere un file si crea solo dove c'è la sua */
 	bool cartelle_vere;
 	char cartella[FS_CARTELLE][FS_CARTELLA];
+	unsigned short anno; /* la data di ogni file, per sceIoGetstat */
 	bool sottocartelle; /* sceIoDread le dà, dopo i file; sceIoMkdir vuole quella sopra */
 	int dread_no;    /* sceIoDread dà errore dopo tanti nomi; 0 = mai */
 	int dread_i;
@@ -311,6 +317,7 @@ FS_FORSE int sceIoGetstat(const char *nome, SceIoStat *st)
 	if (!f)
 		return FS_ENOENT;
 	st->st_size = (SceOff)f->n;
+	st->st_ctime.year = FS.anno;
 	return 0;
 }
 

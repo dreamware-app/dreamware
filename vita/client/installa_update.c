@@ -35,11 +35,16 @@
 #define FILE_MANCA ((int)0x80010002) /* non c'è: ogni altro errore vuol dire "non si sa" */
 #define FILE_C_E ((int)0x80010011)
 #define SCHEDA_PIENA ((int)0x8001001C)
+#ifndef APP_MANCA
+#define APP_MANCA ((int)0x80101005) /* CheckExist di un'app che non c'è, misurato sulla Slim (3.65) con "appcheck" */
+#endif
 #define DIVERSO 1 /* di leggi: il file si legge, ma non è lungo quello che deve */
 
 #define VPK_MAX (4u * 1024u * 1024u)          /* oggi circa 570 KB */
 #define SPAZIO_MARGINE (8ull * 1024u * 1024u) /* oltre a due volte i file */
 #define NOME_MAX 64
+#define PROVA_MAX 31  /* 16 cifre dell'impronta e 14 della data, più il NUL */
+#define PROVE_BYTE 47 /* il file dei tentativi */
 #define PERCORSO_MAX 128
 #define PEZZO (64u * 1024u)
 #define ATTESA_MAX_US 60000000ull /* il sistema ci mette qualche secondo */
@@ -242,8 +247,9 @@ static bool vpk_guarda(const uint8_t *b, size_t n, size_t *eboot)
 	return r == 0 && visti == 7u;
 }
 
-/* La copia in memoria, se è quella dell'elenco. IUP_OK con b da liberare. prova: le prime cifre dell'impronta */
-static iup_esito copia_leggi(uint8_t **b, size_t *n, char prova[17])
+/* La copia in memoria, se è quella dell'elenco. IUP_OK con b da liberare. prova: di che copia è il conto dei tentativi, le prime
+ * cifre dell'impronta e quando è stata messa sulla scheda (la data la cambia solo una reinstallazione di dreamware.vpk) */
+static iup_esito copia_leggi(uint8_t **b, size_t *n, char prova[PROVA_MAX])
 {
 	uint8_t *t;
 	size_t k;
@@ -264,8 +270,12 @@ static iup_esito copia_leggi(uint8_t **b, size_t *n, char prova[17])
 		DW_LOGW("update: elenco della copia non riconosciuto");
 		return IUP_ROVINATA;
 	}
-	memcpy(prova, sha, 16);
-	prova[16] = '\0';
+	SceIoStat st;
+	memset(&st, 0, sizeof(st));
+	sceIoGetstat(COPIA_ELENCO, &st); /* non letta: tutti zeri, vale solo l'impronta */
+	const SceDateTime *q = &st.st_ctime;
+	snprintf(prova, PROVA_MAX, "%.16s%04u%02u%02u%02u%02u%02u", sha, q->year % 10000u, q->month % 100u, q->day % 100u,
+	         q->hour % 100u, q->minute % 100u, q->second % 100u);
 	r = leggi(COPIA_VPK, byte, b, n);
 	if (r != 0)
 		return r == FILE_MANCA || r == DIVERSO ? IUP_ROVINATA : IUP_SCHEDA;
@@ -282,26 +292,26 @@ static iup_esito copia_leggi(uint8_t **b, size_t *n, char prova[17])
 	return IUP_ROVINATA;
 }
 
-/* ------------------------------------------------------------ tentativi: "<quanti> <prime cifre della copia>" */
+/* ------------------------------------------------------------ tentativi: "<quanti> <di che copia>" (copia_leggi) */
 
 static int prove_leggi(const char *prova)
 {
 	uint8_t *t;
 	size_t k;
-	char s[17] = "", testo[33];
+	char s[PROVA_MAX] = "", testo[PROVE_BYTE + 1];
 	int q = 0;
-	if (leggi(PROVE, 32, &t, &k) != 0)
+	if (leggi(PROVE, PROVE_BYTE, &t, &k) != 0)
 		return 0;
 	memcpy(testo, t, k);
 	testo[k] = '\0';
 	free(t);
-	/* con un'altra copia si ricomincia da capo */
-	return sscanf(testo, "%d %16[0-9a-f]", &q, s) == 2 && strcmp(s, prova) == 0 && q > 0 ? q : 0;
+	/* con un'altra copia, o reinstallata, si ricomincia da capo */
+	return sscanf(testo, "%d %30[0-9a-f]", &q, s) == 2 && strcmp(s, prova) == 0 && q > 0 ? q : 0;
 }
 
 static bool prove_scrivi(int q, const char *prova)
 {
-	char t[33];
+	char t[PROVE_BYTE + 1];
 	const int l = snprintf(t, sizeof(t), "%d %s\n", q, prova);
 	return l > 0 && (size_t)l < sizeof(t) && scrivi(PROVE, (const uint8_t *)t, (size_t)l) == 0;
 }
@@ -439,9 +449,24 @@ static int c_e_davvero(void)
 		return -1;
 	const int r = scePromoterUtilityCheckExist(DW_AGG_TITLEID, &x);
 	sistema_chiudi();
-	DW_LOGI("update: Dreamware Update ha i file; per il sistema %s (0x%08x)", r >= 0 ? "c'è" : "non c'è", (unsigned)r);
-	return r >= 0;
+	DW_LOGI("update: Dreamware Update ha i file; per il sistema %s (0x%08x)",
+	        r >= 0 ? "c'è" : r == APP_MANCA ? "non c'è" : "non si sa", (unsigned)r);
+	return r >= 0 ? 1 : r == APP_MANCA ? 0 : -1;
 }
+
+bool iup_in_volo(void) { return g_in_volo; }
+
+#if DW_STRUMENTI
+void iup_chiedi(const char *titolo)
+{
+	int x = 0;
+	if (g_in_volo || sistema_apri() < 0)
+		return;
+	const int r = scePromoterUtilityCheckExist(titolo, &x);
+	sistema_chiudi();
+	DW_LOGI("update: CheckExist di %.9s: 0x%08x (%d)", titolo, (unsigned)r, x);
+}
+#endif
 
 static iup_esito installa(const uint8_t *b, size_t n, size_t eboot, int prove, const char *prova, void (*giro)(void *), void *ctx)
 {
@@ -475,7 +500,7 @@ iup_esito iup_installa(void (*giro)(void *ctx), void *ctx)
 	                                            "scheda piena", "errore di scheda", "rifiutata",        "nessuna risposta"};
 	uint8_t *b;
 	size_t n = 0, eboot = 0;
-	char prova[17];
+	char prova[PROVA_MAX];
 	if (g_in_volo)
 		return IUP_TEMPO;
 	iup_esito e = copia_leggi(&b, &n, prova);

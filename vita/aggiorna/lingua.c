@@ -3,33 +3,21 @@
  */
 #include "lingua.h"
 
+#include "aggiorna.h"
+#include "lingua_vita.h"
 #include "menu_logica.h"
 
-#include "dw/log.h"
-
-#include <psp2/apputil.h>
-#include <psp2/system_param.h>
-
-#include <string.h>
-
-_Static_assert(AGM_LANG_ITALIANO == SCE_SYSTEM_PARAM_LANG_ITALIAN, "AGM_LANG_ITALIANO diverso dal VitaSDK");
+_Static_assert((int)AGM_IT == (int)DWT_IT && (int)AGM_EN == (int)DWT_EN, "le lingue di menu_logica.h sono quelle di testi.h");
 
 int ag_lingua(void)
 {
-	static int lingua = -1;
-	if (lingua >= 0)
-		return lingua;
-	SceAppUtilInitParam ip;
-	SceAppUtilBootParam bp;
-	memset(&ip, 0, sizeof(ip));
-	memset(&bp, 0, sizeof(bp));
-	int ri = sceAppUtilInit(&ip, &bp);
-	int lang = -1;
-	int rl = sceAppUtilSystemParamGetInt(SCE_SYSTEM_PARAM_ID_LANG, &lang);
-	lingua = agm_lingua(rl >= 0, lang);
-	if (rl < 0)
-		DW_LOGW("aggiorna: lingua di sistema non letta (0x%08x, avvio 0x%08x): inglese", (unsigned)rl, (unsigned)ri);
-	else
-		DW_LOGI("aggiorna: lingua di sistema %d: %s", lang, lingua == AGM_IT ? "italiano" : "inglese");
-	return lingua;
+	static bool letta;
+	if (!letta) {
+		letta = true;
+		char t[32] = "";
+		ag_read_small(AG_LINGUA, t, sizeof(t)); /* di solito non c'è: Automatica */
+		lng_scegli(dwt_file_lingua(t));
+		lng_sistema_leggi();
+	}
+	return lng_lingua();
 }

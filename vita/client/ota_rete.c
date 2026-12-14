@@ -12,6 +12,7 @@
 #include "ota_condizioni.h"    /* spazio libero */
 #include "ota_installa_vita.h" /* dwi_svuota, guardia e nomi dei file (ota_percorsi.h) */
 #include "ota_stato_vita.h"
+#include "testi.h" /* dwt_file_accorda */
 #include "tls_vita.h" /* DWTLS_STACK, DWTLS_OTA_CA_PATH */
 
 #include "dw/crypto.h"
@@ -305,6 +306,33 @@ bool dwo_ricorda_salva(const dw_ota_ricorda *r)
 	return ok;
 }
 
+/* ------------------------------------------------------------ lingua.txt */
+
+void dwo_lingua_accorda(int scelta)
+{
+	char t[32] = "";
+	FILE *f = salvabile(DW_OI_LINGUA) ? dwf_apri_lettura(DW_OI_LINGUA) : NULL;
+	if (f) {
+		t[fread(t, 1, sizeof(t) - 1, f)] = '\0';
+		fclose(f);
+	}
+	const dwt_file_cosa c = dwt_file_accorda(scelta, f != NULL, t);
+	if (c == DWT_FILE_NIENTE)
+		return;
+	bool ok;
+	if (c == DWT_FILE_TOGLI) {
+		ok = sceIoRemove(DW_OI_LINGUA) >= 0;
+	} else {
+		const int n = snprintf(t, sizeof(t), "lingua=%d\n", scelta);
+		cartella(DW_OTA_DIR);
+		ok = salva(DW_OI_LINGUA, t, (size_t)n);
+	}
+	if (ok)
+		DW_LOGI("ota: lingua.txt %s", c == DWT_FILE_TOGLI ? "tolto" : "scritto");
+	else
+		DW_LOGW("ota: lingua.txt NON %s", c == DWT_FILE_TOGLI ? "tolto" : "scritto");
+}
+
 /* ------------------------------------------------------------ esito */
 
 static void esito_inizia(dwo_rete_lavoro l)
@@ -548,12 +576,16 @@ static bool scarica_mem(dw_scarico_tls *t, const char *repo, const char *nome, u
 	registro(cosa, e, &es);
 	if (e == DW_OK) {
 		*len = (size_t)es.dimensione;
+		G.esito.cosa = NULL; /* quelli del primo tentativo non valgono più */
+		G.esito.http = 0;
 		return true;
 	}
 	if (es.fine == DW_SCARICO_ANNULLATO) {
 		G.esito.fine = DWO_RETE_FERMATO;
 		return false;
 	}
+	G.esito.cosa = nome;
+	G.esito.http = es.n_passi > 0 ? es.passi[es.n_passi - 1].status : 0;
 	return non_andato(false, e, es.fine, 0);
 }
 
@@ -561,6 +593,27 @@ static bool wifi(void)
 {
 	int st = -1;
 	return sceNetCtlInetGetState(&st) >= 0 && st == SCE_NETCTL_STATE_CONNECTED;
+}
+
+/* Dopo una ricerca andata male: vale la pena di riprovare? Aspetta DWO_RETE_CERCA_MS; false = no, o fermata. Con l'ora
+ * sbagliata o un certificato rifiutato (la pagina di accesso di un hotel) aspettare non serve; senza Wi-Fi non si prova mai. */
+static bool cerca_riprova(void)
+{
+	const dw_ota_avviso av = dwo_rete_avviso(&G.esito);
+	if (G.esito.riprovato || G.esito.fine != DWO_RETE_NON_ANDATO || (av != DW_OTA_AV_RISPOSTA && av != DW_OTA_AV_CONNESSIONE))
+		return false;
+	riga(DW_LOG_INFO, "ricerca: riprovo una volta fra %u s", DWO_RETE_CERCA_MS / 1000u);
+	for (uint64_t t0 = dw_time_ms(); dw_time_ms() - t0 < DWO_RETE_CERCA_MS;) {
+		if (fermata()) {
+			G.esito.fine = DWO_RETE_FERMATO;
+			return false;
+		}
+		dw_sleep_ms(50);
+	}
+	if (!wifi())
+		return false; /* resta l'esito di prima */
+	G.esito.riprovato = true;
+	return true;
 }
 
 /* Prima di riprovare: il Wi-Fi, al massimo DWO_RETE_WIFI_MS (dopo uno standby ci mette qualche secondo).
@@ -735,9 +788,10 @@ static bool cerca_manifesto(dw_scarico_tls *t, pacco *p)
 	dwo_rete_esito *e = &G.esito;
 	for (int giro = 0;; giro++) {
 		e->verifica = DW_OTA_ERRORE; /* finché non ci si arriva, anche al secondo giro */
-		if (!scarica_mem(t, repo, DW_OTA_NOME_MANIFESTO, p->testo, sizeof(p->testo), &p->testo_n) ||
-		    !scarica_mem(t, repo, DW_OTA_NOME_FIRMA, p->firma, sizeof(p->firma), &p->firma_n))
-			return false;
+		while (!scarica_mem(t, repo, DW_OTA_NOME_MANIFESTO, p->testo, sizeof(p->testo), &p->testo_n) ||
+		       !scarica_mem(t, repo, DW_OTA_NOME_FIRMA, p->firma, sizeof(p->firma), &p->firma_n))
+			if (!cerca_riprova())
+				return false;
 		e->verifica = dwo_rete_verifica(p->testo, p->testo_n, p->firma, p->firma_n, canale(), &p->stato, &p->m, &p->v);
 		const bool nota = e->verifica == DW_OTA_OK || e->verifica == DW_OTA_RIFIUTO_SERIE ||
 		                  e->verifica == DW_OTA_RIFIUTO_COMPATIBILE;
@@ -914,6 +968,8 @@ static bool scarica_file(dw_scarico_tls *t, seguito *s, const pacco *p, const dw
 		nel_file = es.dimensione;
 		registro(cosa, e, &es);
 		if (e == DW_OK) {
+			G.esito.cosa = NULL; /* quelli di un tentativo prima non valgono più */
+			G.esito.http = 0;
 			/* dimensione e SHA-256 del file intero prima del nome vero */
 			if (es.dimensione == f->byte && memcmp(es.sha256, f->sha256, 32) == 0)
 				break;
@@ -940,6 +996,8 @@ static bool scarica_file(dw_scarico_tls *t, seguito *s, const pacco *p, const dw
 			G.esito.fine = DWO_RETE_FERMATO;
 			return false;
 		} else {
+			G.esito.cosa = "un file";
+			G.esito.http = es.n_passi > 0 ? es.passi[es.n_passi - 1].status : 0;
 			non_andato(true, e, es.fine, mancano(p, es.dimensione));
 			/* Si riprova da soli solo quando è caduta la rete. Uno standby lungo può anche chiudere il file aperto:
 			 * allora l'errore sembra della scheda, ma riaprendolo si riprende */
@@ -1204,6 +1262,18 @@ bool dwo_rete_prendi(dwo_rete_esito *e)
 	if (G.esito.lavoro == DWO_RETE_SCARICA) /* per "Riprendi" senza una nuova ricerca */
 		G.esito.spazio = spazio(G.p, stesso_manifesto(G.p) > 0);
 	*e = G.esito;
+	/* in ota.log, anche nella build pubblica: cosa non ha funzionato e il codice HTTP, mai un indirizzo. Non per le prove, che
+	 * chiamano da un altro thread */
+#if DW_BUILD_SVILUPPO
+	if (g_prova)
+		return true;
+#endif
+	if (e->fine == DWO_RETE_NON_ANDATO)
+		dwi_log("%s non riuscit%s: %s, %s (%s), HTTP %d%s", e->lavoro == DWO_RETE_SCARICA ? "scaricamento" : "ricerca",
+		        e->lavoro == DWO_RETE_SCARICA ? "o" : "a", e->cosa ? e->cosa : "preparazione", dw_scarico_fine_testo(e->scarico),
+		        err_str(e->err), e->http, e->riprovato ? ", due tentativi" : "");
+	else if (e->riprovato)
+		dwi_log("ricerca: %s al secondo tentativo", e->fine == DWO_RETE_FERMATO ? "fermata" : "risposta arrivata");
 	return true;
 }
 

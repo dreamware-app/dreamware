@@ -95,6 +95,9 @@ typedef struct {
 	dw_scarico_fine scarico; /* DW_SCARICO_FATTO = errore senza scaricamento (radici TLS, memoria) */
 	int64_t libero;          /* byte liberi su ux0 letti dopo un errore della scheda, -1 = non letti */
 	uint64_t mancano;        /* byte ancora da scrivere */
+	const char *cosa;        /* che cosa si scaricava, per ota.log: "manifest.txt", "manifest.sig", "un file" */
+	int http;                /* ultimo codice HTTP arrivato, 0 = nessuna risposta */
+	bool riprovato;          /* CERCA: è già il secondo tentativo (DWO_RETE_CERCA_MS) */
 
 	/* CERCA e CERCA_FILE. verifica è DW_OTA_ERRORE se non ci si è arrivati: dw_ota_ricorda_cercato si può chiamare
 	 * sempre, in quel caso dice di no da sola */
@@ -150,6 +153,10 @@ typedef enum {
 #define DWO_RETE_RIPROVE 3u
 #define DWO_RETE_WIFI_MS 20000u
 
+/* CERCA: dopo una risposta inattesa o una connessione caduta si riprova da soli una volta, dopo tanto. Nei primi minuti dopo
+ * un'uscita il server può rispondere male per un attimo (visto con la 1.2). */
+#define DWO_RETE_CERCA_MS 5000u
+
 typedef struct {
 	dwo_rete_lavoro lavoro;
 	dwo_rete_fase fase;
@@ -180,6 +187,9 @@ bool dwo_rete_possibile(void);
 /* false = si riparte da zero (manca, è rovinato o di un altro canale): *r è comunque valido. */
 bool dwo_ricorda_leggi(dw_ota_ricorda *r);
 bool dwo_ricorda_salva(const dw_ota_ricorda *r);
+/* lingua.txt: la lingua scelta nel menu (DWT_*), per Dreamware Aggiornamento, che settings.txt non lo può leggere. Solo quando
+ * non dice già la stessa cosa si scrive, o si toglie (Automatica). All'avvio e a ogni cambio. */
+void dwo_lingua_accorda(int scelta);
 
 /* ---- pezzi in comune con "otaprova scarica locale" ---- */
 /* Solo senza un lavoro vivo. Le righe del registro le scrivono loro. */

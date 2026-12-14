@@ -359,7 +359,7 @@ La PS5 deve essere accesa e sulla stessa rete di casa della PSVITA.
 
 1. Su Dreamware apri **Console > Aggiungi una PS5**. Se la PS5 è già nell'elenco con scritto "da registrare", premi X su quella. Se ce n'è più di una,
    scegli la tua e premi X.
-2. Sulla PS5 apri **Impostazioni > Sistema > Riproduzione remota > Associa dispositivo** (Dreamware la chiama "Collega dispositivo"). Compare un PIN
+2. Sulla PS5 apri **Impostazioni > Sistema > Riproduzione remota > Associa dispositivo**. Compare un PIN
    di 8 cifre.
 3. Sulla PSVITA premi X su **Inserisci il PIN** e scrivilo.
 4. Aspetta qualche secondo. La PS5 risulta **registrata**.

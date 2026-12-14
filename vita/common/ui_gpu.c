@@ -447,6 +447,12 @@ static float item_sd(int k, float x, float y)
 		float heart = fminf(sd_round_box(u, v, h, h, 1.0f), sd_circle(fabsf(x), y, 6.0f, c - 6.0f, h));
 		return fabsf(heart) - w;
 	}
+	case UIG_IT_LINGUA: { /* globo: cerchio, equatore e un meridiano (due archi da polo a polo, 6,5 px ai lati) */
+		float d = fabsf(sd_circle(x, y, 0.0f, 0.0f, 14.0f));
+		d = fminf(d, sd_segment(x, y, -14.0f, 0.0f, 14.0f, 0.0f));
+		float m = fabsf(sd_circle(fabsf(x), y, -11.83f, 0.0f, 18.33f));
+		return fminf(d, fmaxf(m, sd_circle(x, y, 0.0f, 0.0f, 14.0f))) - w;
+	}
 	default:
 		return 1e9f;
 	}

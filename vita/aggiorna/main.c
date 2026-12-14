@@ -41,6 +41,7 @@
 #include "aggiorna.h"
 #include "ag_percorsi.h"
 #include "installa.h"
+#include "lingua.h"
 #include "menu.h"
 #include "schermo.h"
 #include "sveglia.h"
@@ -793,7 +794,7 @@ static void fine(const char *riga) __attribute__((noreturn));
 static void fine(const char *riga)
 {
 	segno_togli();
-	ag_attesa_conto(&riga, 1, 10, "Riapro Dreamware tra %d s (X: subito).", true);
+	ag_attesa_conto(&riga, 1, 10, agm_testo(ag_lingua(), AGM_T_RIAPRO), true);
 	blocchi_base_togli();
 	DW_LOGI("aggiorna: fine: riapro Dreamware");
 	ag_registro_chiudi();
@@ -863,7 +864,7 @@ int main(int argc, char *argv[])
 		blocchi_base_prendi();
 
 	/* 5. schermata (il menu disegna la sua) */
-	const char *nessuna = rg < 0 ? "Guardiano non avviato: niente lavoro." : "Nessuna richiesta.";
+	const char *nessuna = agm_testo(ag_lingua(), rg < 0 ? AGM_T_NIENTE_TIMER : AGM_T_NESSUNA_RICHIESTA);
 	bool schermata = ags_init(&g_schermo) && g_schermo.font;
 	if (menu && !schermata) {
 		/* menu senza schermata (o senza font): 10 s e Dreamware riaperto, con i blocchi di base */
@@ -873,7 +874,7 @@ int main(int argc, char *argv[])
 		guardiano_imposta(GUARDIANO_BASE_S);
 		blocchi_base_prendi();
 	}
-	if (!menu && g_modo != M_LAVORO) /* il lavoro disegna la sua, nella lingua di sistema */
+	if (!menu && g_modo != M_LAVORO) /* il lavoro disegna la sua, nella lingua di ag_lingua */
 		ags_disegna_ora(&g_schermo, AG_TITOLO, &nessuna, 1);
 
 	/* 6. rete (SOLO SVILUPPO; il Wi-Fi non si aspetta: il registro dal PC parte quando c'è) */

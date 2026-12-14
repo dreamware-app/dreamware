@@ -122,14 +122,14 @@ static void tabella(void)
 			CHECK((strchr(t, '{') != NULL) == (id == OTT_T_PS_SOTTO || id == OTT_T_AP_SOTTO_NO || id == OTT_T_AP_SOTTO_A_MANO ||
 			                                       id == OTT_T_BL_SOTTO_NO));
 		}
-		if (en && en[0])
-			CHECK(valori(en, ve) && strcmp(vi, ve) == 0);
+		CHECK(en && en[0] && valori(en, ve) && strcmp(vi, ve) == 0);
 		if (dwtest_failures != male)
 			fprintf(stderr, "  testo %d: \"%s\"\n", id, it);
 	}
-	/* l'inglese vuoto vale italiano; dove è già deciso (l'avviso delicato) c'è sempre */
-	CHECK_STR(ott_testo(OTT_EN, OTT_T_AGGIORNAMENTI), "Aggiornamenti");
+	/* l'inglese c'è sempre; una lingua sconosciuta vale inglese */
+	CHECK_STR(ott_testo(OTT_EN, OTT_T_AGGIORNAMENTI), "Updates");
 	CHECK_STR(ott_testo(OTT_EN, OTT_T_DEL_TARDI), "Later");
+	CHECK_STR(ott_testo(7, OTT_T_DEL_TARDI), "Later");
 	CHECK_STR(ott_testo(OTT_IT, OTT_T_DEL_TARDI), "Più tardi");
 	for (int id = OTT_T_DEL_TITOLO; id < OTT_T_N; id++)
 		CHECK(OTT_TESTI[id][OTT_EN] && OTT_TESTI[id][OTT_EN][0] && strcmp(OTT_TESTI[id][OTT_EN], OTT_TESTI[id][OTT_IT]) != 0);
@@ -365,7 +365,7 @@ static void schermate(void)
 			ott_schermata(&f, l, &e, LUNGA, LUNGA);
 			finestra_ok(&f, "schermata", s);
 			CHECK((f.riga2[0] != '\0') == (OTT_SCHERMATE[s].riga2 != OTT_T_NIENTE));
-			CHECK_STR(f.triangolo, "Torna alla " LUNGA);
+			CHECK_STR(f.triangolo, l == OTT_IT ? "Torna alla " LUNGA : "Go back to " LUNGA);
 			/* solo dove la riga parla della versione nuova o di quella precedente c'è un numero di versione */
 			bool nuova = s == DW_OTA_SC_DISPONIBILE || s == DW_OTA_SC_A_META || s == DW_OTA_SC_PRONTA ||
 			             s == DW_OTA_SC_TORNATA_GUASTO || s == DW_OTA_SC_TORNATA_MANO;
@@ -422,7 +422,7 @@ static void sottotitoli(void)
 			e.sottotitolo = (dw_ota_sottotitolo)s;
 			ott_sottotitolo(t, sizeof(t), l, &e, LUNGA);
 			CHECK(caratteri(t) > 0 && caratteri(t) <= RIGA_MAX && strchr(t, '%') == NULL);
-			CHECK(strncmp(t, "Versione " LUNGA, strlen("Versione " LUNGA)) == 0);
+			CHECK(strncmp(t, l == OTT_IT ? "Versione " LUNGA : "Version " LUNGA, strlen(l == OTT_IT ? "Versione " LUNGA : "Version " LUNGA)) == 0);
 		}
 	/* pronta, ma prima della verifica il nome può non esserci ancora */
 	e.sottotitolo = DW_OTA_ST_PRONTA;

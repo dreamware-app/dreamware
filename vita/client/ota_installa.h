@@ -30,7 +30,7 @@
  *  - prima di dwo_rete_avvia(DWO_RETE_SCARICA): dwo_condizioni(spazio dell'esito di CERCA_FILE).
  * Un false di dwo_installa, dwo_ripristina e dwo_condizioni lo spiega dwo_esito_ultimo():
  *	const dwo_esito *e = dwo_esito_ultimo();
- *	if (ott_avviso(&f, OTT_IT, e->avviso, DW_VERSIONE, e->servono, e->liberi)) ... // false: niente da dire
+ *	if (ott_avviso(&f, lng_lingua(), e->avviso, DW_VERSIONE, e->servono, e->liberi)) ... // false: niente da dire
  * e poi si rilegge lo stato da capo, perché su disco può essere cambiato. Se è dwo_passa a tornare false il messaggio lo
  * dà dwo_passo_menu.
  *

@@ -226,14 +226,6 @@ TEST(test_agmenu_batteria)
 
 TEST(test_agmenu_lingua_versione)
 {
-	/* italiano solo con la lingua di sistema italiana letta; inglese per tutto il resto */
-	CHECK(agm_lingua(true, AGM_LANG_ITALIANO) == AGM_IT);
-	CHECK(agm_lingua(false, AGM_LANG_ITALIANO) == AGM_EN);
-	CHECK(agm_lingua(true, 1) == AGM_EN);  /* inglese americano */
-	CHECK(agm_lingua(true, 18) == AGM_EN); /* inglese britannico */
-	CHECK(agm_lingua(true, 0) == AGM_EN);  /* giapponese */
-	CHECK(agm_lingua(true, 2) == AGM_EN);  /* francese */
-	CHECK(agm_lingua(true, -1) == AGM_EN);
 	/* versione.txt come lo scrive CMake (vita/versione.txt.in) e varianti accettate */
 	char v[AGM_VERSIONE_MAX + 1];
 	CHECK(agm_versione_da_testo("versione=0.2\nserie=2\nformato_dati=1\n", v, sizeof(v)));

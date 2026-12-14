@@ -38,6 +38,8 @@
 #include "ota_installa.h"      /* installazione degli aggiornamenti OTA (tappa 4) */
 #include "ota_rete.h"          /* ricerca e download degli aggiornamenti OTA (tappa 6) */
 #include "ota_testi.h"         /* tutti i testi degli aggiornamenti */
+#include "testi_client.h"      /* tutti gli altri */
+#include "lingua_vita.h"       /* in che lingua si scrivono */
 #include "segreti_testi.h"     /* le finestre sui dati salvati */
 #include "installa_update.h"   /* Dreamware Update installata da qui, se manca */
 #include "diario_rete.h"       /* diario di rete su file: nella build pubblica sono funzioni vuote */
@@ -89,6 +91,11 @@
 
 /* i due interruttori vengono dalla stessa opzione (DW_SVILUPPO): uno solo dei due sarebbe una build a metà */
 _Static_assert(DW_STRUMENTI == DW_BUILD_SVILUPPO, "DW_STRUMENTI e DW_BUILD_SVILUPPO diversi: vedi vita/CMakeLists.txt");
+
+/* Ogni frase sullo schermo sta in testi.def (o in ota_testi.def e segreti_testi.h), in italiano e in inglese: qui c'è solo
+ * il suo nome. Il registro è in italiano (TXT_IT), tranne i popup e i messaggi, che ci finiscono come si vedono. */
+#define TXT(id) tx(lng_lingua(), id)
+#define TXT_IT(id) tx(DWT_IT, id)
 
 #define DATA_DIR "ux0:data/dreamware"
 #define SETTINGS_FILE DATA_DIR "/settings.txt"
@@ -142,7 +149,7 @@ static FILE *file_open_read(const char *path)
  * I quattro colori del logo della PS1 per le categorie, quelli dei tasti per i simboli.
  * Grafite (scuro, di serie) e Grigio PS1 (chiaro), da Dreamware > Tema. */
 typedef struct {
-	const char *name, *sub;
+	int name, sub; /* TX_* */
 	uig_theme bg;                   /* fondo, motivo, fascia in basso */
 	uint32_t text, text_dim, sub_c; /* titoli e icona scelta, voci non scelte, sottotitoli */
 	uint32_t bar, bar_text, bar_sub; /* barra di selezione opaca e testo sopra */
@@ -157,7 +164,7 @@ typedef struct {
 } theme_t;
 
 static const theme_t THEMES[2] = {
-	{"Grafite", "Scuro, di serie",
+	{TX_GRAFITE, TX_SCURO_DI_SERIE,
 	 {GFX_RGB(52, 53, 56), GFX_RGB(58, 59, 62), GFX_RGB(40, 41, 44)},
 	 GFX_RGB(242, 240, 234), GFX_RGB(200, 200, 196), GFX_RGB(160, 161, 158),
 	 GFX_RGB(194, 194, 190), GFX_RGB(42, 43, 45), GFX_RGB(74, 76, 80),
@@ -169,7 +176,7 @@ static const theme_t THEMES[2] = {
 	 {GFX_RGB(96, 136, 232), GFX_RGB(234, 60, 72), GFX_RGB(0, 196, 140), GFX_RGB(232, 128, 190)},
 	 GFX_RGB(66, 68, 72), GFX_RGB(194, 194, 190), GFX_RGB(24, 25, 27), GFX_RGB(88, 90, 95), GFX_RGB(242, 240, 234),
 	 170},
-	{"Grigio PS1", "Chiaro, il grigio della prima PlayStation",
+	{TX_GRIGIO_PS1, TX_CHIARO_IL_GRIGIO_DELLA_PRIMA,
 	 {GFX_RGB(184, 184, 179), GFX_RGB(178, 178, 173), GFX_RGB(102, 104, 108)},
 	 GFX_RGB(42, 43, 45), GFX_RGB(58, 59, 62), GFX_RGB(72, 74, 78),
 	 GFX_RGB(58, 59, 62), GFX_RGB(242, 240, 234), GFX_RGB(196, 196, 192),
@@ -743,15 +750,15 @@ static int search_thread(SceSize args, void *argp)
 
 enum { Q_SAVER, Q_BALANCED, Q_HIGH, Q_ULTRA, Q_COUNT };
 static const struct {
-	const char *name, *sub;
+	int name, sub; /* TX_* */
 	int kbps;
 } k_quality[Q_COUNT] = {
-	{"Risparmio", "Risparmio: 6 Mbit/s, meno batteria", 6000},
-	{"Bilanciata", "Bilanciata: 10 Mbit/s", 10000},
-	{"Alta", "Alta: 15 Mbit/s, più dettaglio e più batteria", 15000},
+	{TX_RISPARMIO, TX_RISPARMIO_6_MBIT_S_MENO, 6000},
+	{TX_BILANCIATA, TX_BILANCIATA_10_MBIT_S, 10000},
+	{TX_ALTA, TX_ALTA_15_MBIT_S_PIU_DETTAGLIO_E, 15000},
 	/* la PS5 ne manda fino a ~14,5 (GTA); immagine "praticamente nativa" per l'utente, ma un po'
 	 * più di latenza e più frame persi nei secondi pesanti (Wi-Fi a 2,4 GHz). 25: no (OSSERVAZIONI) */
-	{"Ultra", "Ultra: 20 Mbit/s, ultra dettaglio, un po' più di latenza", 20000},
+	{TX_ULTRA, TX_ULTRA_20_MBIT_S_ULTRA_DETTAGLIO, 20000},
 };
 
 static struct {
@@ -768,9 +775,10 @@ static struct {
 	int mic_thr;   /* soglia del microfono 1..10 (dw/voice.h): più alta, serve una voce più forte;
 	                * 5 di serie (-40 dBFS; 3 fino al 2026-12-10) */
 	bool ota_auto; /* controllo automatico degli aggiornamenti: una volta al giorno, solo nel menu */
+	int lingua;    /* DWT_AUTO (come la PSVITA), DWT_SOLO_IT, DWT_SOLO_EN */
 	bool avvio_chiesto; /* "Attivare l'apertura automatica?" ha già avuto risposta: da sola non torna più */
 } S = {false, true, Q_BALANCED, true, true, false, 0, false, {{DWI_ZONE_L_DEFAULT}, {DWI_ZONE_R_DEFAULT}}, false,
-       DW_VOICE_THR_DEFAULT, true, false};
+       DW_VOICE_THR_DEFAULT, true, DWT_AUTO, false};
 
 static const int k_zone_default[2][4] = {{DWI_ZONE_L_DEFAULT}, {DWI_ZONE_R_DEFAULT}};
 
@@ -813,6 +821,8 @@ static void settings_load(void)
 			S.mic = v != 0;
 		else if (sscanf(line, "ota_auto=%d", &v) == 1)
 			S.ota_auto = v != 0;
+		else if (dwt_riga_lingua(line, &v))
+			S.lingua = v;
 		else if (sscanf(line, "avvio_chiesto=%d", &v) == 1)
 			S.avvio_chiesto = v != 0;
 		else if (strncmp(line, "mic_soglia=", 11) == 0) /* non valida: quella di serie */
@@ -832,10 +842,10 @@ static void settings_save(void)
 	int n = snprintf(text, sizeof(text),
 	                 "stats=%d\nanimated=%d\nquality=%d\nvsync=%d\nsounds=%d\nrest=%d\ntheme=%d\nswaplr=%d\n"
 	                 "zl=%d,%d,%d,%d\nzr=%d,%d,%d,%d\n"
-	                 "mic=%d\nmic_soglia=%d\nota_auto=%d\navvio_chiesto=%d\n",
+	                 "mic=%d\nmic_soglia=%d\nota_auto=%d\navvio_chiesto=%d\nlingua=%d\n",
 	                 S.stats ? 1 : 0, S.animated ? 1 : 0, S.quality, S.vsync ? 1 : 0, S.sounds ? 1 : 0, S.rest ? 1 : 0,
 	                 S.theme, S.swap_lr ? 1 : 0, S.zone[0][0], S.zone[0][1], S.zone[0][2], S.zone[0][3], S.zone[1][0],
-	                 S.zone[1][1], S.zone[1][2], S.zone[1][3], S.mic ? 1 : 0, S.mic_thr, S.ota_auto ? 1 : 0, S.avvio_chiesto ? 1 : 0);
+	                 S.zone[1][1], S.zone[1][2], S.zone[1][3], S.mic ? 1 : 0, S.mic_thr, S.ota_auto ? 1 : 0, S.avvio_chiesto ? 1 : 0, S.lingua);
 	if (n <= 0 || (size_t)n >= sizeof(text) || !file_save(SETTINGS_FILE, text, (size_t)n))
 		DW_LOGW("impostazioni: non salvate");
 }
@@ -859,6 +869,7 @@ enum {
 	ACT_ZONES,   /* zone dietro: dove stanno (editor) */
 	ACT_BRIGHT, /* barra della luminosità */
 	ACT_THEME,  /* Grafite / Grigio PS1 */
+	ACT_LINGUA, /* Automatica / Italiano / English */
 	ACT_SYSTEM_SETTINGS, /* Impostazioni di Sony, pagina principale (SYSTEM_SETTINGS_URI) */
 	ACT_POWEROFF,
 	ACT_REBOOT,
@@ -999,7 +1010,7 @@ static void ota_voce_scrivi(void)
 	VO.conto_ms = dw_time_ms();
 	VO.disco.ora = dw_clock_now_unix();
 	const dw_ota_scelta e = dw_ota_scegli(&VO.disco);
-	ott_sottotitolo(VO.sotto, sizeof(VO.sotto), OTT_IT, &e, DW_VERSIONE);
+	ott_sottotitolo(VO.sotto, sizeof(VO.sotto), lng_lingua(), &e, DW_VERSIONE);
 	VO.pallino = e.pallino;
 	VO.serie = e.serie;
 }
@@ -1013,7 +1024,18 @@ static void ota_voce_rileggi(void)
 	if (VO.vale)
 		ota_voce_scrivi();
 	else if (!VO.sotto[0]) /* memoria insufficiente: almeno la versione */
-		ott_componi(VO.sotto, sizeof(VO.sotto), OTT_IT, OTT_T_SOTTO_VERSIONE, DW_VERSIONE, NULL, 0, 0);
+		ott_componi(VO.sotto, sizeof(VO.sotto), lng_lingua(), OTT_T_SOTTO_VERSIONE, DW_VERSIONE, NULL, 0, 0);
+}
+
+/* La lingua è cambiata, o può essere cambiata: X sulla voce Lingua, o il ritorno dalle Impostazioni di Sony. Quasi tutti i testi
+ * si prendono a ogni fotogramma; qui si rifà il solo che si tiene in memoria, e la scelta arriva a Dreamware Update. */
+static void lingua_cambia(void)
+{
+	lng_scegli(S.lingua);
+	dwo_lingua_accorda(S.lingua);
+	if (!VO.vale)
+		VO.sotto[0] = '\0';
+	ota_voce_rileggi();
 }
 
 /* Com'è messa l'apertura automatica (avvio_auto.h): si guarda all'avvio e quando si apre la sua voce, mai a ogni fotogramma */
@@ -1030,6 +1052,12 @@ static void ota_voce_passo(void)
 		ota_voce_scrivi();
 }
 
+#if DW_STRUMENTI
+static char g_vetrina[32]; /* "vetrina NOME" dal PC: al posto delle PS5 vere una con questo nome */
+#else
+static const char g_vetrina[1] = "";
+#endif
+
 /* Il modello si ricostruisce a ogni frame dallo stato attuale. Quattro
  * categorie, ognuna un oggetto, e la sua icona dice cosa c'è sotto: le PS5
  * (Console), la partita che arriva sullo schermo (In gioco), la console in mano
@@ -1038,12 +1066,12 @@ static void ota_voce_passo(void)
 static void build_model(void)
 {
 	static const struct {
-		const char *name;
+		int name; /* TX_* */
 		int icon;
-	} cats[N_CATS] = {{"Console", UIG_ICON_CONSOLE}, {"In gioco", UIG_ICON_GAME}, {"PSVITA", UIG_ICON_VITA},
-	                  {"Dreamware", UIG_ICON_DREAMWARE}};
+	} cats[N_CATS] = {{TX_CONSOLE, UIG_ICON_CONSOLE}, {TX_IN_GIOCO, UIG_ICON_GAME}, {TX_PSVITA, UIG_ICON_VITA},
+	                  {TX_DREAMWARE, UIG_ICON_DREAMWARE}};
 	for (int i = 0; i < N_CATS; i++) {
-		g_cat[i].name = cats[i].name;
+		g_cat[i].name = TXT(cats[i].name);
 		g_cat[i].icon = cats[i].icon;
 		g_cat[i].n = 0;
 		g_cat[i].pallino = false;
@@ -1054,63 +1082,68 @@ static void build_model(void)
 	 * si offre quando la PS5 rifiuta la connessione (offer_reregister). */
 	category_t *c = &g_cat[0];
 	cons_lock();
-	for (int i = 0; i < C.n; i++) {
+	for (int i = 0; i < C.n && !g_vetrina[0]; i++) {
 		const console_t *k = &C.c[i];
 		char sub[112];
-		const char *st = k->state == ST_READY ? "Accesa" : k->state == ST_STANDBY ? "A riposo" : "Non trovata";
+		const char *st = k->state == ST_READY ? TXT(TX_ACCESA) : k->state == ST_STANDBY ? TXT(TX_A_RIPOSO) : TXT(TX_NON_TROVATA);
 		int status = k->state == ST_READY ? 1 : k->state == ST_STANDBY ? 2 : 4;
 		if (k->registered) {
-			snprintf(sub, sizeof(sub), "%s · registrata%s%s", st, k->addr[0] ? " · " : "", k->addr);
+			dwt_componi(sub, sizeof(sub), TXT(TX_REGISTRATA), (dwt_valori){.s = {st, k->addr[0] ? " · " : "", k->addr}});
 			add_item(c, UIG_IT_PS5, k->name, sub, status, ACT_CONNECT, i);
 		} else {
-			snprintf(sub, sizeof(sub), "%s · da registrare · %s", st, k->addr);
+			dwt_componi(sub, sizeof(sub), TXT(TX_DA_REGISTRARE), (dwt_valori){.s = {st, k->addr}});
 			add_item(c, UIG_IT_PS5, k->name, sub, 3, ACT_REGISTER, i);
 		}
 	}
 	cons_unlock();
-	add_item(c, UIG_IT_ADD_PS5, "Aggiungi una PS5", "La cerca in rete, poi il PIN mostrato dalla PS5", 0,
+	if (g_vetrina[0]) { /* prove dal PC: una PS5 d'esempio per le foto del README; X non fa niente */
+		char sub[112];
+		dwt_componi(sub, sizeof(sub), TXT(TX_REGISTRATA), (dwt_valori){.s = {TXT(TX_ACCESA), " · ", "192.168.1.20"}});
+		add_item(c, UIG_IT_PS5, g_vetrina, sub, 1, ACT_NONE, 0);
+	}
+	add_item(c, UIG_IT_ADD_PS5, TXT(TX_AGGIUNGI_UNA_PS5), TXT(TX_LA_CERCA_IN_RETE_POI_IL_PIN), 0,
 	         ACT_NEW_CONSOLE, 0);
 	{
 		/* Account PSN: accesso con il telefono (QR + codice) per giocare fuori casa; l'ID
 		 * account scritto a mano resta come ripiego dentro la voce */
 		dwp_state ps = dwp_get_state();
-		const char *sub = ps == DWP_LINKED     ? (dwp_refresh_busy() ? "Collegato · controllo l'accesso..."
-		                                                             : "Collegato · si gioca anche fuori casa")
-		                  : ps == DWP_REJECTED ? SGT_TESTI[SGT_PSN_DA_RIFARE][OTT_IT]
+		const char *sub = ps == DWP_LINKED     ? (dwp_refresh_busy() ? TXT(TX_COLLEGATO_CONTROLLO_L_ACCESSO)
+		                                                             : TXT(TX_COLLEGATO_SI_GIOCA_ANCHE_FUORI))
+		                  : ps == DWP_REJECTED ? SGT_TESTI[SGT_PSN_DA_RIFARE][lng_lingua()]
 		                  : ps == DWP_CHIUSO
 		                      ? SGT_TESTI[dwp_perche() == SGR_ROVINATO || dwp_perche() == SGR_CHIAVE_PERSA ? SGT_PSN_DA_RIFARE
-		                                                                                                   : SGT_PSN_CHIUSO][OTT_IT]
-		                      : "Non collegato · serve per giocare fuori casa";
-		add_item(c, UIG_IT_ACCOUNT, "Account PSN", sub, 0, ACT_ACCOUNT, 0);
+		                                                                                                   : SGT_PSN_CHIUSO][lng_lingua()]
+		                      : TXT(TX_NON_COLLEGATO_SERVE_PER_GIOCARE);
+		add_item(c, UIG_IT_ACCOUNT, TXT(TX_ACCOUNT_PSN), sub, 0, ACT_ACCOUNT, 0);
 	}
 
 	/* In gioco: come arriva la partita e cosa le mandiamo (microfono, tasti dorsali) */
 	c = &g_cat[1];
-	add_item(c, UIG_IT_QUALITY, "Qualità video", k_quality[S.quality].sub, 0, ACT_QUALITY, 0);
-	add_item(c, UIG_IT_TEARING, "Immagine senza tearing",
-	         S.vsync ? "Sì (circa 8 ms in più)" : "No: latenza minima, a volte immagine spezzata", 0, ACT_VSYNC, 0);
-	add_item(c, UIG_IT_STATS, "Statistiche a schermo", S.stats ? "Sì: fps, dati, frame persi, Wi-Fi" : "No", 0,
+	add_item(c, UIG_IT_QUALITY, TXT(TX_QUALITA_VIDEO), TXT(k_quality[S.quality].sub), 0, ACT_QUALITY, 0);
+	add_item(c, UIG_IT_TEARING, TXT(TX_IMMAGINE_SENZA_TEARING),
+	         S.vsync ? TXT(TX_SI_CIRCA_8_MS_IN_PIU) : TXT(TX_NO_LATENZA_MINIMA_A_VOLTE), 0, ACT_VSYNC, 0);
+	add_item(c, UIG_IT_STATS, TXT(TX_STATISTICHE_A_SCHERMO), S.stats ? TXT(TX_SI_FPS_DATI_FRAME_PERSI_WI_FI) : TXT(TX_NO), 0,
 	         ACT_STATS, 0);
-	add_item(c, S.mic ? UIG_IT_MIC : UIG_IT_MIC_OFF, "Microfono",
-	         S.mic ? "Sì: ti sentono nella chat della PS5" : "No: la PS5 non ti sente",
+	add_item(c, S.mic ? UIG_IT_MIC : UIG_IT_MIC_OFF, TXT(TX_MICROFONO),
+	         S.mic ? TXT(TX_SI_TI_SENTONO_NELLA_CHAT_DELLA) : TXT(TX_NO_LA_PS5_NON_TI_SENTE),
 	         0, ACT_MIC, 0);
 	{
 		char thr[112];
-		snprintf(thr, sizeof(thr), "Livello %d su %d · più alta: serve una voce più forte", S.mic_thr, DW_VOICE_THR_LEVELS);
+		dwt_componi(thr, sizeof(thr), TXT(TX_LIVELLO_SU_PIU_ALTA_SERVE_UNA), (dwt_valori){.n = {S.mic_thr, DW_VOICE_THR_LEVELS}});
 		/* stessa icona della voce sopra: acceso o barrato, mai due stati diversi vicini */
-		add_item(c, S.mic ? UIG_IT_MIC : UIG_IT_MIC_OFF, "Soglia del microfono", thr, 0, ACT_MIC_THR, 0);
+		add_item(c, S.mic ? UIG_IT_MIC : UIG_IT_MIC_OFF, TXT(TX_SOGLIA_DEL_MICROFONO), thr, 0, ACT_MIC_THR, 0);
 	}
 	{
 		/* "in alto" solo con le zone di serie (che stanno lì) */
-		const char *dz = zones_default() ? "dietro in alto" : "touch posteriore";
+		const char *dz = zones_default() ? TXT(TX_DIETRO_IN_ALTO) : TXT(TX_TOUCH_POSTERIORE);
 		char sw[112];
 		if (S.swap_lr)
-			snprintf(sw, sizeof(sw), "Alternativo: L e R = L1 e R1, %s = L2 e R2", dz);
+			dwt_componi(sw, sizeof(sw), TXT(TX_ALTERNATIVO_L_E_R_L1_E_R1_L2_E), (dwt_valori){.s = {dz}});
 		else
-			snprintf(sw, sizeof(sw), "Predefinito: L e R = L2 e R2, %s = L1 e R1", dz);
-		add_item(c, UIG_IT_SWAP, "Tasti dorsali", sw, 0, ACT_SWAP_LR, 0);
-		add_item(c, UIG_IT_REAR, "Touch posteriore",
-		         zones_default() ? "Predefinito: zone in alto, a sinistra e a destra" : "Zone spostate: {X} per cambiarle o ripristinarle", 0,
+			dwt_componi(sw, sizeof(sw), TXT(TX_PREDEFINITO_L_E_R_L2_E_R2_L1_E), (dwt_valori){.s = {dz}});
+		add_item(c, UIG_IT_SWAP, TXT(TX_TASTI_DORSALI), sw, 0, ACT_SWAP_LR, 0);
+		add_item(c, UIG_IT_REAR, TXT(TX_TOUCH_POSTERIORE_2),
+		         zones_default() ? TXT(TX_PREDEFINITO_ZONE_IN_ALTO_A) : TXT(TX_ZONE_SPOSTATE_PER_CAMBIARLE_O), 0,
 		         ACT_ZONES, 0);
 	}
 
@@ -1118,44 +1151,46 @@ static void build_model(void)
 	 * 2 Luminosità, 3 Impostazioni della PSVITA ("sel 2 N" dal PC): la voce Wi-Fi è stata tolta il
 	 * 2026-12-10 (nessun indirizzo apre l'elenco delle reti; il Wi-Fi si cambia dalle Impostazioni) */
 	c = &g_cat[2];
-	add_item(c, UIG_IT_POWER, "Spegni la PSVITA", "Si spegne del tutto", 0, ACT_POWEROFF, 0);
-	add_item(c, UIG_IT_RESTART, "Riavvia la PSVITA", "Si spegne e si riaccende", 0, ACT_REBOOT, 0);
+	add_item(c, UIG_IT_POWER, TXT(TX_SPEGNI_LA_PSVITA), TXT(TX_SI_SPEGNE_DEL_TUTTO), 0, ACT_POWEROFF, 0);
+	add_item(c, UIG_IT_RESTART, TXT(TX_RIAVVIA_LA_PSVITA), TXT(TX_SI_SPEGNE_E_SI_RIACCENDE), 0, ACT_REBOOT, 0);
 	char bri[64];
 	if (g_bright_level > 0)
-		snprintf(bri, sizeof(bri), "Livello %d su 10", g_bright_level);
+		dwt_componi(bri, sizeof(bri), TXT(TX_LIVELLO_SU_10), (dwt_valori){.n = {g_bright_level}});
 	else
-		snprintf(bri, sizeof(bri), "Lo schermo della PSVITA");
-	add_item(c, UIG_IT_BRIGHT, "Luminosità", bri, 0, ACT_BRIGHT, 0);
-	add_item(c, UIG_IT_GEAR, "Impostazioni della PSVITA", settings_sub(), 0, ACT_SYSTEM_SETTINGS, 0);
+		snprintf(bri, sizeof(bri), "%s", TXT(TX_LO_SCHERMO_DELLA_PSVITA));
+	add_item(c, UIG_IT_BRIGHT, TXT(TX_LUMINOSITA), bri, 0, ACT_BRIGHT, 0);
+	add_item(c, UIG_IT_GEAR, TXT(TX_IMPOSTAZIONI_DELLA_PSVITA), settings_sub(), 0, ACT_SYSTEM_SETTINGS, 0);
 
-	/* Dreamware: l'app, come suona e si muove, i suoi aggiornamenti e chi l'ha fatta. Voci 0 Tema, 1 Suoni, 2 Sfondo,
-	 * 3 Aggiornamenti ("sel 3 N" dal PC); poi Controllo automatico, solo se questa build ha un canale da cui
+	/* Dreamware: l'app, come suona e si muove, i suoi aggiornamenti e chi l'ha fatta. Voci 0 Tema, 1 Lingua, 2 Suoni,
+	 * 3 Sfondo, 4 Aggiornamenti ("sel 3 N" dal PC); poi Controllo automatico, solo se questa build ha un canale da cui
 	 * aggiornarsi, Apertura automatica, solo finché non è attiva, Blocco della PSVITA, solo se quello di Sony non si è tolto,
 	 * Tasto PS, solo se dwps è stato saltato, Cancella i miei dati, Licenza e Crediti
 	 * (le ultime tre, quindi, si spostano) */
 	c = &g_cat[3];
 	char th[96];
-	snprintf(th, sizeof(th), "%s: %s", g_th->name, g_th->sub);
-	add_item(c, UIG_IT_ANIM, "Tema", th, 0, ACT_THEME, 0);
-	add_item(c, S.sounds ? UIG_IT_SOUND : UIG_IT_SOUND_OFF, "Suoni dei menu", S.sounds ? "Sì" : "No", 0, ACT_SOUNDS, 0);
-	add_item(c, UIG_IT_ANIM, "Sfondo animato", S.animated ? "Sì: il motivo dello sfondo scorre piano" : "No", 0,
+	snprintf(th, sizeof(th), "%s: %s", TXT(g_th->name), TXT(g_th->sub));
+	add_item(c, UIG_IT_ANIM, TXT(TX_TEMA), th, 0, ACT_THEME, 0);
+	add_item(c, UIG_IT_LINGUA, TXT(TX_LINGUA_LANGUAGE), TXT(S.lingua == DWT_AUTO ? TX_AUTOMATICA_ITALIANO_COME_LA : TX_ITALIANO), 0,
+	         ACT_LINGUA, 0);
+	add_item(c, S.sounds ? UIG_IT_SOUND : UIG_IT_SOUND_OFF, TXT(TX_SUONI_DEI_MENU), S.sounds ? TXT(TX_SI) : TXT(TX_NO), 0, ACT_SOUNDS, 0);
+	add_item(c, UIG_IT_ANIM, TXT(TX_SFONDO_ANIMATO), S.animated ? TXT(TX_SI_IL_MOTIVO_DELLO_SFONDO) : TXT(TX_NO), 0,
 	         ACT_ANIMATED, 0);
 	c->pallino = VO.pallino;
-	add_item(c, UIG_IT_VERSION, ott_testo(OTT_IT, OTT_T_AGGIORNAMENTI), VO.sotto, VO.pallino ? 2 : 0, ACT_OTA, 0);
+	add_item(c, UIG_IT_VERSION, ott_testo(lng_lingua(), OTT_T_AGGIORNAMENTI), VO.sotto, VO.pallino ? 2 : 0, ACT_OTA, 0);
 	if (dwo_rete_possibile())
-		add_item(c, UIG_IT_SEARCH, ott_testo(OTT_IT, OTT_T_AUTO), ott_testo(OTT_IT, S.ota_auto ? OTT_T_AUTO_SI : OTT_T_AUTO_NO),
+		add_item(c, UIG_IT_SEARCH, ott_testo(lng_lingua(), OTT_T_AUTO), ott_testo(lng_lingua(), S.ota_auto ? OTT_T_AUTO_SI : OTT_T_AUTO_NO),
 		         0, ACT_OTA_AUTO, 0);
 	if (g_apertura != AVV_ATTIVA) /* attiva non c'è: per spegnerla niente voce (decisione dell'utente, 2026-12-08) */
-		add_item(c, UIG_IT_AUTOSTART, ott_testo(OTT_IT, OTT_T_AP_VOCE), ott_testo(OTT_IT, ott_apertura_sotto(g_apertura)), 0,
+		add_item(c, UIG_IT_AUTOSTART, ott_testo(lng_lingua(), OTT_T_AP_VOCE), ott_testo(lng_lingua(), ott_apertura_sotto(g_apertura)), 0,
 		         ACT_APERTURA, 0);
 	if (ott_blocco_voce(g_blocco))
-		add_item(c, UIG_IT_RESTART, ott_testo(OTT_IT, OTT_T_BL_VOCE),
-		         ott_testo(OTT_IT, g_blocco_aspetta ? OTT_T_BL_SOTTO_ASPETTA : OTT_T_BL_SOTTO_NO), 0, ACT_BLOCCO, 0);
+		add_item(c, UIG_IT_RESTART, ott_testo(lng_lingua(), OTT_T_BL_VOCE),
+		         ott_testo(lng_lingua(), g_blocco_aspetta ? OTT_T_BL_SOTTO_ASPETTA : OTT_T_BL_SOTTO_NO), 0, ACT_BLOCCO, 0);
 	if (g_ps_plugin_blocked)
-		add_item(c, UIG_IT_RESTART, ott_testo(OTT_IT, OTT_T_PS_VOCE), ott_testo(OTT_IT, OTT_T_PS_SOTTO), 0, ACT_PS_RIPROVA, 0);
-	add_item(c, UIG_IT_REKEY, SGT_TESTI[SGT_VOCE][OTT_IT], SGT_TESTI[SGT_VOCE_SOTTO][OTT_IT], 0, ACT_CANCELLA, 0);
-	add_item(c, UIG_IT_LICENSE, ott_testo(OTT_IT, OTT_T_LICENZA), ott_testo(OTT_IT, OTT_T_LIC_SOTTO), 0, ACT_LICENSE, 0);
-	add_item(c, UIG_IT_CREDITS, "Crediti", "Componenti di terzi: vedi THIRD_PARTY.md", 0, ACT_CREDITS, 0); /* X 20 volte: LiveArea */
+		add_item(c, UIG_IT_RESTART, ott_testo(lng_lingua(), OTT_T_PS_VOCE), ott_testo(lng_lingua(), OTT_T_PS_SOTTO), 0, ACT_PS_RIPROVA, 0);
+	add_item(c, UIG_IT_REKEY, SGT_TESTI[SGT_VOCE][lng_lingua()], SGT_TESTI[SGT_VOCE_SOTTO][lng_lingua()], 0, ACT_CANCELLA, 0);
+	add_item(c, UIG_IT_LICENSE, ott_testo(lng_lingua(), OTT_T_LICENZA), ott_testo(lng_lingua(), OTT_T_LIC_SOTTO), 0, ACT_LICENSE, 0);
+	add_item(c, UIG_IT_CREDITS, TXT(TX_CREDITI), TXT(TX_COMPONENTI_DI_TERZI_VEDI_THIRD), 0, ACT_CREDITS, 0); /* X 20 volte: LiveArea */
 }
 
 /* ------------------------------------------------------------ disegno */
@@ -1407,16 +1442,16 @@ static void draw_hint(int fid, int x, int y, const char *s, uint32_t color, unsi
 }
 
 /* Sottotitolo di "Impostazioni della PSVITA": il Wi-Fi nominato per primo, perché dal
- * 2026-12-10 si cambia solo da lì (voce Wi-Fi tolta). Misurato una volta come lo disegna l'XMB
+ * 2026-12-10 si cambia solo da lì (voce Wi-Fi tolta). Misurato una volta per lingua come lo disegna l'XMB
  * (draw_hint nel font dei sottotitoli, che non cambia col tema); se non sta nella barra di
  * selezione, la versione senza "e altro". Stima dalle catture: ~410 px su ITEM_SUB_MAX_W (506). */
 static const char *settings_sub(void)
 {
-	static const char full[] = "Wi-Fi, cuffie Bluetooth (più ritardo), data e ora e altro";
-	static const char *sub;
-	if (!sub) {
+	static const char *full, *sub; /* full: il testo misurato, uno per lingua */
+	if (full != TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU)) {
+		full = TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU);
 		int w = hint_width(UIG_F_SUB, full);
-		sub = w <= ITEM_SUB_MAX_W ? full : "Wi-Fi, cuffie Bluetooth (più ritardo), data e ora";
+		sub = w <= ITEM_SUB_MAX_W ? full : TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU_2);
 		DW_LOGI("ui: sottotitolo di Impostazioni della PSVITA: %d px su %d, %s", w, ITEM_SUB_MAX_W,
 		        sub == full ? "intero" : "senza \"e altro\"");
 	}
@@ -1448,6 +1483,17 @@ static void draw_battery(int x, int y, int pct, bool charging)
 		uig_rect(x + t + 1, y + t + 1, fw, h - 2 * t - 2, fc, 255);
 }
 
+/* "20:05"; in inglese "8:05 PM" se la PSVITA è su 12 ore */
+static void ora_testo(char *out, size_t cap, const SceDateTime *clk)
+{
+	char n[12];
+	bool pm;
+	if (dwt_ora(n, sizeof(n), lng_dodici(), clk->hour, clk->minute, &pm))
+		dwt_componi(out, cap, TXT(pm ? TX_ORA_PM : TX_ORA_AM), (dwt_valori){.s = {n}});
+	else
+		snprintf(out, cap, "%s", n);
+}
+
 static void draw_top(void)
 {
 	fnt_face *f = uig_font(UIG_F_STATUS);
@@ -1468,7 +1514,7 @@ static void draw_top(void)
 	snprintf(pct, sizeof(pct), "%d%%", bat);
 	SceDateTime clk;
 	if (sceRtcGetCurrentClockLocalTime(&clk) >= 0)
-		snprintf(clock, sizeof(clock), "%02u:%02u", clk.hour, clk.minute);
+		ora_testo(clock, sizeof(clock), &clk);
 	/* da destra: percentuale, icona della batteria, orologio, Wi-Fi */
 	int xp = UIG_W - 32 - uig_text_width(f, pct);
 	uig_text(f, xp, base, pct, WHITE, 230);
@@ -1493,8 +1539,8 @@ static void draw_top(void)
 		}
 	} else {
 		const char *w = net == SCE_NETCTL_STATE_CONNECTING || net == SCE_NETCTL_STATE_FINALIZING
-		                    ? "Wi-Fi: collegamento..."
-		                    : "Wi-Fi non collegato";
+		                    ? TXT(TX_WI_FI_COLLEGAMENTO)
+		                    : TXT(TX_WI_FI_NON_COLLEGATO);
 		uig_text(f, xr - gap - uig_text_width(f, w), base, w, g_th->warn_text, 255);
 	}
 }
@@ -1566,11 +1612,13 @@ static void draw_xmb(void)
 	unsigned ha = (unsigned)lroundf(230.0f * (1.0f - dw_ease_out(T.cur.centro ? 0.0f : toast_level())));
 	g_on_band = true;
 	if (ha > 0)
-		draw_hint(UIG_F_SMALL, 48, UIG_H - 18, "{+} muovi     {X} o tocco: scegli", g_th->band_text, ha);
+		draw_hint(UIG_F_SMALL, 48, UIG_H - 18, TXT(TX_MUOVI_O_TOCCO_SCEGLI), g_th->band_text, ha);
 	g_search_hint_x = -1; /* senza il suggerimento in vista niente tocco, neanche sul bordo */
 	if (V.cat == 0 && ha > 0) { /* a destra, sempre allo stesso posto: si tocca anche */
-		int hx = UIG_W - 48 - hint_width(UIG_F_SMALL, "{^} ricerca in corso...");
-		draw_hint(UIG_F_SMALL, hx, UIG_H - 18, C.searching && C.search_manual ? "{^} ricerca in corso..." : "{^} cerca le PS5",
+		/* il posto non cambia quando comincia la ricerca: è quello della scritta più larga (dipende dalla lingua) */
+		const int h1 = hint_width(UIG_F_SMALL, TXT(TX_RICERCA_IN_CORSO)), h2 = hint_width(UIG_F_SMALL, TXT(TX_CERCA_LE_PS5));
+		int hx = UIG_W - 48 - (h1 > h2 ? h1 : h2);
+		draw_hint(UIG_F_SMALL, hx, UIG_H - 18, C.searching && C.search_manual ? TXT(TX_RICERCA_IN_CORSO) : TXT(TX_CERCA_LE_PS5),
 		          g_th->band_text, ha);
 		if (ha > 115)
 			g_search_hint_x = hx; /* coperto dal popup non si tocca */
@@ -1824,17 +1872,21 @@ static void draw_dialog(const char *title, const char *line, const char *cancel)
 static void overlay_lock(void *arg)
 {
 	(void)arg;
-	static const char *const days[7] = {"domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"};
-	static const char *const months[12] = {"gennaio", "febbraio", "marzo",  "aprile",   "maggio",   "giugno",
-	                                       "luglio",  "agosto",   "settembre", "ottobre", "novembre", "dicembre"};
+	static const short days[7] = {TX_DOMENICA, TX_LUNEDI, TX_MARTEDI, TX_MERCOLEDI, TX_GIOVEDI, TX_VENERDI, TX_SABATO};
+	static const short months[12] = {TX_GENNAIO, TX_FEBBRAIO, TX_MARZO,     TX_APRILE,  TX_MAGGIO,   TX_GIUGNO,
+	                                 TX_LUGLIO,  TX_AGOSTO,   TX_SETTEMBRE, TX_OTTOBRE, TX_NOVEMBRE, TX_DICEMBRE};
 	fnt_face *fb = uig_font(UIG_F_CLOCK), *ft = uig_font(UIG_F_TITLE), *fs = uig_font(UIG_F_SUB);
 	SceDateTime clk;
 	char t[32] = "", d[64] = "";
 	if (sceRtcGetCurrentClockLocalTime(&clk) >= 0) {
-		snprintf(t, sizeof(t), "%02u:%02u", clk.hour, clk.minute);
+		ora_testo(t, sizeof(t), &clk);
 		int wd = sceRtcGetDayOfWeek(clk.year, clk.month, clk.day);
-		snprintf(d, sizeof(d), "%s %u %s", wd >= 0 && wd < 7 ? days[wd] : "", clk.day,
-		         clk.month >= 1 && clk.month <= 12 ? months[clk.month - 1] : "");
+		const char *giorno = wd >= 0 && wd < 7 ? TXT(days[wd]) : "";
+		const char *mese = clk.month >= 1 && clk.month <= 12 ? TXT(months[clk.month - 1]) : "";
+		if (lng_mese_prima()) /* "Wednesday, September 30" */
+			dwt_componi(d, sizeof(d), TXT(TX_DATA_USA), (dwt_valori){.s = {giorno, mese}, .n = {clk.day}});
+		else
+			dwt_componi(d, sizeof(d), TXT(TX_DATA), (dwt_valori){.s = {giorno, mese}, .n = {clk.day}});
 	}
 	uig_text(fb, (UIG_W - uig_text_width(fb, t)) / 2, 250, t, WHITE, 225);
 	uig_text(ft, (UIG_W - uig_text_width(ft, d)) / 2, 300, d, WHITE, 210);
@@ -1844,7 +1896,7 @@ static void overlay_lock(void *arg)
 	int cx = UIG_W / 2 - 36;
 	for (int i = 0; i < 3; i++)
 		uig_rect(cx + i * 30, 352, 12, 12, dot[i], i < (int)V.lock_taps ? 255 : 70);
-	const char *hint = "Premi {X} tre volte o tocca lo schermo tre volte";
+	const char *hint = TXT(TX_PREMI_TRE_VOLTE_O_TOCCA_LO);
 	(void)fs;
 	draw_hint(UIG_F_SUB, (UIG_W - hint_width(UIG_F_SUB, hint)) / 2, 450, hint, WHITE, 160);
 }
@@ -2090,7 +2142,9 @@ static void lock_on_resume(void)
 		        (unsigned)((sys - g_settings_us) / 1000000), (unsigned)((sys - sys0 - (proc - proc0)) / 1000000));
 		g_settings_open = false;
 		sceIoRemove(DATA_DIR "/settings.open");
-		g_bright_stale = true; /* la luminosità si può cambiare anche lì */
+		g_bright_stale = true; /* la luminosità si può cambiare anche lì, e la lingua con i formati di data e ora */
+		lng_sistema_leggi();
+		lingua_cambia();
 		power_menu_lock(true, false);
 		if (g_relock_on_return) {
 			g_relock_on_return = false;
@@ -2279,7 +2333,7 @@ static void overlay_dialog4(void *arg)
 		/* casella e testo, poi più tenue il tasto che la cambia (o il tocco sulla riga) */
 		char row[128];
 		snprintf(row, sizeof(row), "%s  %s", d->checked ? "{V}" : "{v}", d->check);
-		const char *key = "{^} cambia";
+		const char *key = TXT(TX_CAMBIA);
 		int rw = hint_width(UIG_F_SUB, row), kw = hint_width(UIG_F_SMALL, key), gap = 28;
 		int rx = x + (w - rw - gap - kw) / 2;
 		draw_hint(UIG_F_SUB, rx, DLG_CK_Y + 26, row, WHITE, 235);
@@ -2292,11 +2346,11 @@ static void overlay_dialog4(void *arg)
 	} else if (d->yes && d->alt) {
 		draw_button(DLG3_X(0), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_CROSS, d->yes, g_dlg_pressed == 1);
 		draw_button(DLG3_X(1), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_TRIANGLE, d->alt, g_dlg_pressed == 3);
-		draw_button(DLG3_X(2), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_CIRCLE, d->no ? d->no : "Annulla",
+		draw_button(DLG3_X(2), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_CIRCLE, d->no ? d->no : TXT(TX_ANNULLA),
 		            g_dlg_pressed == 2);
 	} else if (d->yes) {
 		draw_button(DLG_BX_YES, DLG_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CROSS, d->yes, g_dlg_pressed == 1);
-		draw_button(DLG_BX_NO, DLG_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CIRCLE, d->no ? d->no : "Annulla",
+		draw_button(DLG_BX_NO, DLG_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CIRCLE, d->no ? d->no : TXT(TX_ANNULLA),
 		            g_dlg_pressed == 2);
 	} else if (d->hint) {
 		uig_text(fs, x + (w - uig_text_width(fs, d->hint)) / 2, y + h - 30, d->hint, WHITE, 150);
@@ -2387,26 +2441,25 @@ static void overlay_connecting(void *arg)
 {
 	(void)arg;
 	char title[96], line[96];
-	snprintf(title, sizeof(title), "Connessione a %s", G.name);
+	dwt_componi(title, sizeof(title), TXT(TX_CONNESSIONE_A), (dwt_valori){.s = {G.name}});
 	unsigned secs = (unsigned)((dw_time_ms() - G.t0) / 1000);
 	static const char *dots[4] = {"", ".", "..", "..."};
 	if (G.retrying)
-		snprintf(line, sizeof(line), "La PS5 sta chiudendo la partita precedente%s", dots[(dw_time_ms() / 400) % 4]);
+		dwt_componi(line, sizeof(line), TXT(TX_LA_PS5_STA_CHIUDENDO_LA_PARTITA), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
 	else if (G.searching_home)
-		snprintf(line, sizeof(line), "Cerco la PS5 sulla rete di casa%s", dots[(dw_time_ms() / 400) % 4]);
+		dwt_componi(line, sizeof(line), TXT(TX_CERCO_LA_PS5_SULLA_RETE_DI_CASA), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
 	else
-		snprintf(line, sizeof(line), "%s%s", secs < 3 ? "Collegamento in corso" : "Accensione della console in corso",
+		snprintf(line, sizeof(line), "%s%s", secs < 3 ? TXT(TX_COLLEGAMENTO_IN_CORSO) : TXT(TX_ACCENSIONE_DELLA_CONSOLE_IN),
 		         dots[(dw_time_ms() / 400) % 4]);
 	g_cb_x = CDLG_BX;
 	g_cb_y = CDLG_BY;
 	g_cb_w = CDLG_BW;
 	g_cb_h = CDLG_BH;
-	draw_dialog(title, line, "Annulla");
+	draw_dialog(title, line, TXT(TX_ANNULLA));
 }
 
 /* Via Internet: quattro fasi semplici al posto delle dodici della sequenza */
-static const char *const k_psn_steps[4] = {"Mi collego a PSN", "Accendo la PS5", "Apro il collegamento",
-                                           "Avvio lo streaming"};
+static const short k_psn_steps[4] = {TX_MI_COLLEGO_A_PSN, TX_ACCENDO_LA_PS5, TX_APRO_IL_COLLEGAMENTO, TX_AVVIO_LO_STREAMING};
 
 static int psn_step_of(int phase)
 {
@@ -2435,37 +2488,37 @@ static void overlay_connecting_psn(void *arg)
 	int x = PDLG_X, y = PDLG_Y, w = PDLG_W, h = PDLG_H;
 	draw_window(x, y, w, h);
 	char title[96], line[96];
-	snprintf(title, sizeof(title), "Connessione a %s", G.name ? G.name : "PS5");
+	dwt_componi(title, sizeof(title), TXT(TX_CONNESSIONE_A), (dwt_valori){.s = {G.name ? G.name : "PS5"}});
 	uig_text(fb, x + (w - uig_text_width(fb, title)) / 2, y + 58, title, WHITE, 255);
 	unsigned secs = (unsigned)((dw_time_ms() - G.t0) / 1000);
-	snprintf(line, sizeof(line), "Via Internet · %u s (di solito circa 30)", secs);
+	dwt_componi(line, sizeof(line), TXT(TX_VIA_INTERNET_S_DI_SOLITO_CIRCA), (dwt_valori){.n = {(int)secs}});
 	uig_text(fs, x + (w - uig_text_width(fs, line)) / 2, y + 94, line, SUBTLE, 235);
 	/* le fasi: fatte con la spunta, quella in corso piena con i puntini, le altre tenui */
 	static const char *dots[4] = {"", ".", "..", "..."};
 	int cur = psn_step_of(G.psn_phase), lx = x + 150;
 	for (int i = 0; i < 4; i++) {
 		char row[96];
-		snprintf(row, sizeof(row), "%s  %s%s", i < cur ? "{V}" : "{v}", k_psn_steps[i],
+		snprintf(row, sizeof(row), "%s  %s%s", i < cur ? "{V}" : "{v}", TXT(k_psn_steps[i]),
 		         i == cur ? dots[(dw_time_ms() / 400) % 4] : "");
 		draw_hint(UIG_F_SUB, lx, y + 140 + i * 34, row, i == cur ? WHITE : SUBTLE, i <= cur ? 255 : 120);
 	}
 	/* secondo comando di avvio (la PS5 non è entrata in 30 s): una riga sotto le fasi,
 	 * allineata ai loro testi, finché la PS5 non risponde */
 	if (G.psn_phase == DW_PSNC_PH_WAKE_AGAIN)
-		uig_text(fs, lx + hint_width(UIG_F_SUB, "{v}  "), y + 140 + 4 * 34, dw_psnc_phase_name(DW_PSNC_PH_WAKE_AGAIN),
+		uig_text(fs, lx + hint_width(UIG_F_SUB, "{v}  "), y + 140 + 4 * 34, TXT(TX_LA_PS5_NON_RISPONDE_ANCORA),
 		         g_th->warn_text, 255);
 	g_cb_w = CDLG_BW;
 	g_cb_h = CDLG_BH;
 	g_cb_x = (UIG_W - g_cb_w) / 2;
 	g_cb_y = y + h - g_cb_h - 18;
-	draw_button(g_cb_x, g_cb_y, g_cb_w, g_cb_h, UIG_ICON_BTN_CIRCLE, "Annulla", g_cancel_pressed);
+	draw_button(g_cb_x, g_cb_y, g_cb_w, g_cb_h, UIG_ICON_BTN_CIRCLE, TXT(TX_ANNULLA), g_cancel_pressed);
 }
 
 /* chiusura del collegamento via Internet (di solito sotto 1 s, non interrompibile) */
 static void overlay_psn_closing(void *arg)
 {
 	(void)arg;
-	dialog4_t d = {"Chiudo il collegamento", "Ancora un attimo...", NULL, NULL, NULL, NULL, NULL, false, NULL, false};
+	dialog4_t d = {TXT(TX_CHIUDO_IL_COLLEGAMENTO), TXT(TX_ANCORA_UN_ATTIMO), NULL, NULL, NULL, NULL, NULL, false, NULL, false};
 	overlay_dialog4(&d);
 }
 
@@ -3069,13 +3122,13 @@ static void draw_menu(void)
 {
 	fnt_face *fb = uig_font(UIG_F_BIG), *ft = uig_font(UIG_F_TITLE), *ftb = uig_font(UIG_F_TITLE_B),
 	         *fs = uig_font(UIG_F_SUB), *fsm = uig_font(UIG_F_SMALL);
-	static const char *const titles[MI_COUNT] = {"Riprendi",   "Volume", "Microfono", "Soglia del microfono",
-	                                             "Luminosità", "Statistiche a schermo", "Disconnetti"};
-	const char *mic_sub = !S.mic ? "Spento: non ti sentono"
-	                      : dwm_get_stats().failed ? "Non disponibile"
-	                                               : "Acceso: ti sentono nella chat";
-	const char *subs[MI_COUNT] = {"Torna al gioco", "", mic_sub, "", "", S.stats ? "Sì: fps, dati, frame persi, Wi-Fi" : "No",
-	                              "Chiude la partita e torna a Dreamware"};
+	static const short titles[MI_COUNT] = {TX_RIPRENDI,   TX_VOLUME, TX_MICROFONO, TX_SOGLIA_DEL_MICROFONO,
+	                                       TX_LUMINOSITA, TX_STATISTICHE_A_SCHERMO, TX_DISCONNETTI};
+	const char *mic_sub = !S.mic ? TXT(TX_SPENTO_NON_TI_SENTONO)
+	                      : dwm_get_stats().failed ? TXT(TX_NON_DISPONIBILE)
+	                                               : TXT(TX_ACCESO_TI_SENTONO_NELLA_CHAT);
+	const char *subs[MI_COUNT] = {TXT(TX_TORNA_AL_GIOCO), "", mic_sub, "", "", S.stats ? TXT(TX_SI_FPS_DATI_FRAME_PERSI_WI_FI) : TXT(TX_NO),
+	                              TXT(TX_CHIUDE_LA_PARTITA_E_TORNA_A)};
 	/* livello della voce dal vivo per la riga della soglia: solo col microfono acceso e
 	 * pronto (lo scrive il thread del microfono in un int, con la soglia d'apertura vera
 	 * dello stesso frame; qui si legge e basta). Nelle anteprime dal PC (micbarprova), e solo
@@ -3097,11 +3150,11 @@ static void draw_menu(void)
 	int px = MENU_PX, py = MENU_PY, pw = MENU_PW, ph = MENU_PH;
 	uig_panel(px, py, pw, ph, PANEL_BG, 255);
 	uig_rect(px, py, pw, 4, g_th->panel_edge, 255);
-	uig_text(fb, px + 32, py + 50, "Dreamware", WHITE, 255);
-	draw_chips(px + 32 + uig_text_width(fb, "Dreamware") + 16, py + 33, 1); /* si gioca: acceso il triangolo verde */
+	uig_text(fb, px + 32, py + 50, TXT(TX_DREAMWARE), WHITE, 255);
+	draw_chips(px + 32 + uig_text_width(fb, TXT(TX_DREAMWARE)) + 16, py + 33, 1); /* si gioca: acceso il triangolo verde */
 	{
 		char who[96];
-		snprintf(who, sizeof(who), "%s%s", G.name ? G.name : "", G.via_psn ? " · via Internet" : "");
+		snprintf(who, sizeof(who), "%s%s", G.name ? G.name : "", G.via_psn ? TXT(TX_VIA_INTERNET) : "");
 		uig_text(fs, px + 32, py + 76, who, SUBTLE, 220);
 	}
 	int y0 = MENU_Y0, step = MENU_STEP;
@@ -3118,9 +3171,9 @@ static void draw_menu(void)
 		bool sel = i == M.sel, onb = i == on;
 		unsigned a = 255;
 		uint32_t tc = onb ? g_th->bar_text : g_th->text_dim, sc = onb ? g_th->bar_sub : SUBTLE;
-		const char *title = titles[i];
+		const char *title = TXT(titles[i]);
 		if (i == MI_MIC_THR && uig_text_width(sel ? ftb : ft, title) > pw - 36 - 28)
-			title = "Soglia"; /* non dovrebbe servire: "Soglia del microfono" sta largo nei 406 px */
+			title = TXT(TX_SOGLIA); /* non dovrebbe servire: "Soglia del microfono" sta largo nei 406 px */
 		uig_text(sel ? ftb : ft, px + 36, base - 6, title, tc, a);
 		if (menu_bar_row(i)) {
 			/* barra a 10 segmenti; il volume si mostra al segmento più vicino */
@@ -3159,7 +3212,7 @@ static void draw_menu(void)
 			else if (i == MI_MIC_THR)
 				snprintf(lv, sizeof(lv), "%d/%d", S.mic_thr, DW_VOICE_THR_LEVELS);
 			else if (M.volume == 0)
-				snprintf(lv, sizeof(lv), "muto");
+				snprintf(lv, sizeof(lv), "%s", TXT(TX_MUTO));
 			else if (M.volume > 0)
 				snprintf(lv, sizeof(lv), "%d/%d", M.volume, VOLUME_MAX);
 			else
@@ -3199,52 +3252,54 @@ static void draw_menu(void)
 		sh = 300;
 	uig_panel(sx, sy, sw, sh, PANEL_BG, 255);
 	uig_rect(sx, sy, sw, 4, g_th->panel_edge, 255);
-	uig_text(ftb, sx + 28, sy + 50, "Statistiche", WHITE, 255);
-	char line[96];
+	uig_text(ftb, sx + 28, sy + 50, TXT(TX_STATISTICHE), WHITE, 255);
+	char line[96], num[16];
 	/* batteria per prima (anche senza statistiche): in carica o tempo stimato */
 	bool charging;
 	int mins, bat = battery_read(&charging, &mins);
 	if (bat < 0)
-		snprintf(line, sizeof(line), "Batteria: non disponibile");
+		snprintf(line, sizeof(line), "%s", TXT(TX_BATTERIA_NON_DISPONIBILE));
 	else if (charging)
-		snprintf(line, sizeof(line), "Batteria %d%% · in carica", bat);
+		dwt_componi(line, sizeof(line), TXT(TX_BATTERIA_PERCENTO_IN_CARICA), (dwt_valori){.n = {bat}});
 	else if (mins > 0 && mins < 24 * 60)
-		snprintf(line, sizeof(line), "Batteria %d%% · circa %d h %02d min", bat, mins / 60, mins % 60);
+		snprintf(num, sizeof(num), "%02d", mins % 60), dwt_componi(line, sizeof(line), TXT(TX_BATTERIA_PERCENTO_CIRCA_H_MIN), (dwt_valori){.s = {num}, .n = {bat, mins / 60}});
 	else
-		snprintf(line, sizeof(line), "Batteria %d%%", bat);
+		dwt_componi(line, sizeof(line), TXT(TX_BATTERIA_PERCENTO), (dwt_valori){.n = {bat}});
 	uig_text(fs, sx + 28, ly0, line, bat >= 0 && bat <= 20 && !charging ? g_th->warn_text : WHITE, 255);
 	if (bat >= 0 && charging) /* in carica: lo stesso fulmine della barra in alto */
 		uig_icon(UIG_ICON_BOLT, (float)(sx + 28 + uig_text_width(fs, line) + 16), (float)(ly0 - 7), 30, g_th->accent[2], 255);
 	int ly = ly0 + line_step;
 	if (live) {
-		snprintf(line, sizeof(line), "Video %dx%d · %u fps", st->st->width, st->st->height, G.fps);
+		dwt_componi(line, sizeof(line), TXT(TX_VIDEO_X_FPS), (dwt_valori){.n = {st->st->width, st->st->height, (int)G.fps}});
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 		ly += line_step;
 		/* qualità chiesta alla PS5 per questa partita (Impostazioni > In gioco > Qualità video) */
-		snprintf(line, sizeof(line), "Qualità %s · %d Mbit/s%s", k_quality[G.quality].name, k_quality[G.quality].kbps / 1000,
-		         G.vsync ? "" : " · tearing");
+		dwt_componi(line, sizeof(line), TXT(TX_QUALITA_MBIT_S),
+		            (dwt_valori){.s = {TXT(k_quality[G.quality].name), G.vsync ? "" : TXT(TX_TEARING)}, .n = {k_quality[G.quality].kbps / 1000}});
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 		ly += line_step;
-		snprintf(line, sizeof(line), "Dati %u,%u Mbit/s", G.kbps / 1000, (G.kbps % 1000) / 100);
+		dwt_componi(line, sizeof(line), TXT(TX_DATI_MBIT_S), (dwt_valori){.s = {dwt_decimi(num, sizeof(num), lng_lingua(), G.kbps / 100)}});
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 		ly += line_step;
-		snprintf(line, sizeof(line), "Frame persi %u/min · %u,%u%% totale", G.lost_min, G.lost_pm / 10, G.lost_pm % 10);
+		dwt_componi(line, sizeof(line), TXT(TX_FRAME_PERSI_MIN_PERCENTO_TOTALE),
+		            (dwt_valori){.s = {dwt_decimi(num, sizeof(num), lng_lingua(), G.lost_pm)}, .n = {(int)G.lost_min}});
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 		ly += line_step;
-		snprintf(line, sizeof(line), "In gioco da %u:%02u", G.seconds / 60, G.seconds % 60);
+		snprintf(num, sizeof(num), "%02u", G.seconds % 60);
+		dwt_componi(line, sizeof(line), TXT(TX_IN_GIOCO_DA), (dwt_valori){.s = {num}, .n = {(int)(G.seconds / 60)}});
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 		ly += line_step;
 		if (has_net) {
 			uig_text(fs, sx + 28, ly, net_line, WHITE, 230);
 			ly += line_step;
 			if (G.rssi_pct >= 0)
-				snprintf(line, sizeof(line), "Segnale %d%% (%d dBm)", G.rssi_pct, G.rssi_dbm);
+				dwt_componi(line, sizeof(line), TXT(TX_SEGNALE_PERCENTO_DBM), (dwt_valori){.n = {G.rssi_pct, G.rssi_dbm}});
 			else
-				snprintf(line, sizeof(line), "Segnale non disponibile");
+				snprintf(line, sizeof(line), "%s", TXT(TX_SEGNALE_NON_DISPONIBILE));
 		} else if (G.rssi_pct >= 0) {
-			snprintf(line, sizeof(line), "Wi-Fi %d%% (%d dBm)", G.rssi_pct, G.rssi_dbm);
+			dwt_componi(line, sizeof(line), TXT(TX_WI_FI_PERCENTO_DBM), (dwt_valori){.n = {G.rssi_pct, G.rssi_dbm}});
 		} else {
-			snprintf(line, sizeof(line), "Wi-Fi: segnale non disponibile");
+			snprintf(line, sizeof(line), "%s", TXT(TX_WI_FI_SEGNALE_NON_DISPONIBILE));
 		}
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 	} else if (has_net) {
@@ -3253,19 +3308,19 @@ static void draw_menu(void)
 	(void)fsm;
 	uig_rect(px + 28, py + ph - 44, pw - 56, 1, WHITE, 40); /* separa i suggerimenti dalle voci */
 	draw_hint(UIG_F_SMALL, px + 32, py + ph - 16,
-	          menu_bar_row(M.sel) ? "{+} regola     {#} microfono     {O} riprendi"
-	                              : "{X} scegli     {#} microfono     {O} riprendi",
+	          menu_bar_row(M.sel) ? TXT(TX_REGOLA_MICROFONO_RIPRENDI)
+	                              : TXT(TX_SCEGLI_MICROFONO_RIPRENDI),
 	          WHITE, 140);
 	if (M.confirm) {
 		uig_rect(0, 0, UIG_W, UIG_H, GFX_RGB(0, 0, 0), 110);
 		bool off = M.confirm_kind == 1;
-		dialog4_t d = {off ? "Spegnere la PSVITA?" : "Disconnettere?",
-		               off ? "La partita si chiude e la PSVITA si spegne." : "La partita si chiude e torni a Dreamware.",
+		dialog4_t d = {off ? TXT(TX_SPEGNERE_LA_PSVITA) : TXT(TX_DISCONNETTERE),
+		               off ? TXT(TX_LA_PARTITA_SI_CHIUDE_E_LA) : TXT(TX_LA_PARTITA_SI_CHIUDE_E_TORNI_A),
 		               NULL,
 		               NULL,
-		               off ? "Spegni" : "Disconnetti",
-		               "Annulla",
-		               "Metti anche la PS5 in riposo",
+		               off ? TXT(TX_SPEGNI) : TXT(TX_DISCONNETTI),
+		               TXT(TX_ANNULLA),
+		               TXT(TX_METTI_ANCHE_LA_PS5_IN_RIPOSO),
 		               S.rest, NULL, false};
 		g_dlg_pressed = M.confirm_pressed;
 		overlay_dialog4(&d);
@@ -3397,7 +3452,7 @@ static void menu_toggle_mic(bool sound)
 	dwm_request(S.mic);
 	if (sound)
 		uisnd_play(UISND_SELECT);
-	toast(S.mic ? TOAST_OK : TOAST_INFO, S.mic ? "Microfono acceso" : "Microfono spento");
+	toast(S.mic ? TOAST_OK : TOAST_INFO, S.mic ? TXT(TX_MICROFONO_ACCESO) : TXT(TX_MICROFONO_SPENTO));
 	DW_LOGI("menu: microfono %s", S.mic ? "acceso" : "spento");
 }
 
@@ -3541,11 +3596,12 @@ static void osd_update(void)
 		dwv_set_osd(DWV_OSD_STATS, NULL, 0, 0, 0, 0, 0);
 		return;
 	}
-	char line[128];
-	int n = snprintf(line, sizeof(line), "%u fps   %u,%u Mbit/s   persi %u/min", G.fps, G.kbps / 1000,
-	                 (G.kbps % 1000) / 100, G.lost_min);
-	if (G.rssi_pct >= 0 && n > 0 && (size_t)n < sizeof(line))
-		snprintf(line + n, sizeof(line) - (size_t)n, "   Wi-Fi %d%%", G.rssi_pct);
+	char line[128], num[16];
+	dwt_componi(line, sizeof(line), TXT(TX_FPS_MBIT_S_PERSI_MIN),
+	            (dwt_valori){.s = {dwt_decimi(num, sizeof(num), lng_lingua(), G.kbps / 100)}, .n = {(int)G.fps, (int)G.lost_min}});
+	size_t n = strlen(line);
+	if (G.rssi_pct >= 0)
+		dwt_componi(line + n, sizeof(line) - n, TXT(TX_WI_FI_PERCENTO), (dwt_valori){.n = {G.rssi_pct}});
 	fnt_face *f = uig_font(UIG_F_SMALL);
 	int w = fnt_measure(f, line) + 24;
 	if (w > OSD_W)
@@ -3573,11 +3629,11 @@ static void battery_notice(int pct, int level)
 {
 	char msg[96];
 	if (level <= 5)
-		snprintf(msg, sizeof(msg), "Batteria quasi esaurita: %d%%. Collega il caricatore", pct);
+		dwt_componi(msg, sizeof(msg), TXT(TX_BATTERIA_QUASI_ESAURITA), (dwt_valori){.n = {pct}});
 	else if (level <= 10)
-		snprintf(msg, sizeof(msg), "Batteria al %d%%: collega il caricatore", pct);
+		dwt_componi(msg, sizeof(msg), TXT(TX_BATTERIA_AL_PERCENTO_COLLEGA_IL), (dwt_valori){.n = {pct}});
 	else
-		snprintf(msg, sizeof(msg), "Batteria al %d%%", pct);
+		dwt_componi(msg, sizeof(msg), TXT(TX_BATTERIA_AL_PERCENTO), (dwt_valori){.n = {pct}});
 	uint32_t accent = level <= 5 ? g_th->danger : PS_YELLOW;
 	fnt_face *f = uig_font(UIG_F_SUB);
 	int icon_w = 30, w = 16 + icon_w + 12 + fnt_measure(f, msg) + 18;
@@ -3645,19 +3701,19 @@ static void mic_events(void)
 	if (ev == DWM_EV_READY && !G.mic_announced) {
 		G.mic_announced = true;
 		dwm_stats ms = dwm_get_stats();
-		const char *msg = ms.route == DWM_ROUTE_BLUETOOTH                ? "Microfono acceso · Bluetooth"
-		                  : ms.headphones || ms.route == DWM_ROUTE_HEADSET ? "Microfono acceso · cuffie"
-		                  : ms.route == DWM_ROUTE_INTERNAL                 ? "Microfono acceso · microfono della PSVITA"
-		                                                                   : "Microfono acceso";
+		const char *msg = ms.route == DWM_ROUTE_BLUETOOTH                ? TXT(TX_MICROFONO_ACCESO_BLUETOOTH)
+		                  : ms.headphones || ms.route == DWM_ROUTE_HEADSET ? TXT(TX_MICROFONO_ACCESO_CUFFIE)
+		                  : ms.route == DWM_ROUTE_INTERNAL                 ? TXT(TX_MICROFONO_ACCESO_MICROFONO)
+		                                                                   : TXT(TX_MICROFONO_ACCESO);
 		if (M.open)
 			toast(TOAST_OK, msg);
 		else
 			mic_notice(msg, false);
 	} else if (ev == DWM_EV_FAILED) {
 		if (M.open)
-			toast(TOAST_WARN, "Microfono non disponibile");
+			toast(TOAST_WARN, TXT(TX_MICROFONO_NON_DISPONIBILE));
 		else
-			mic_notice("Microfono non disponibile", true);
+			mic_notice(TXT(TX_MICROFONO_NON_DISPONIBILE), true);
 	}
 }
 
@@ -4166,7 +4222,7 @@ static bool cb_read_input(void *user, dw_controller_state *s)
 #endif
 	if (dwi_take_back_event()) {
 		G.menu_exit = true; /* Start+Select tenuti: torna a Dreamware */
-		toast(TOAST_INFO, "Start+Select: partita chiusa");
+		toast(TOAST_INFO, TXT(TX_START_SELECT_PARTITA_CHIUSA));
 		return false;
 	}
 	if (dwi_take_menu_event() && !M.closing) {
@@ -4240,8 +4296,8 @@ static int finestra_ott(const ott_finestra *f);
  * dai suoi dispositivi): si offre di registrarla di nuovo, con il PIN. */
 static void offer_reregister(int idx, const char *why)
 {
-	dialog4_t d = {"Connessione non riuscita", why, "Se la PS5 non riconosce più questa PSVITA, registrala di nuovo.",
-	               NULL, "Registra di nuovo", "Chiudi", NULL, false, NULL, false};
+	dialog4_t d = {TXT(TX_CONNESSIONE_NON_RIUSCITA), why, TXT(TX_SE_LA_PS5_NON_RICONOSCE_PIU),
+	               NULL, TXT(TX_REGISTRA_DI_NUOVO), TXT(TX_CHIUDI), NULL, false, NULL, false};
 	if (confirm(&d))
 		register_console(idx, true);
 }
@@ -4374,17 +4430,49 @@ static dw_err play_psn(const console_t *k, const char *nome_psn, dws_config *cfg
 
 /* Testi usati in più punti. Sullo schermo la console si chiama sempre "PSVITA"
  * (decisione dell'utente, 2026-12-09); la via è quella dell'XMB: categoria PSVITA. */
-#define CLOCK_TITLE "L'ora della PSVITA non è giusta"
-#define CLOCK_FIX "Correggila in PSVITA > Impostazioni della PSVITA > Data e ora,"
-#define WIFI_OFF_TOAST "Wi-Fi non collegato: collegalo da PSVITA > Impostazioni della PSVITA"
+#define CLOCK_TITLE TXT(TX_L_ORA_DELLA_PSVITA_NON_E_GIUSTA)
+#define CLOCK_FIX TXT(TX_CORREGGILA_IN_PSVITA)
+#define WIFI_OFF_TOAST TXT(TX_WI_FI_NON_COLLEGATO_COLLEGALO)
 /* certificato rifiutato: quasi sempre è la rete che risponde al posto di Sony (pagina di accesso di hotel e bar) */
-#define CERT_TITLE "Non riesco a raggiungere PSN"
-#define CERT_L1 "In hotel o al bar serve prima un accesso dal browser."
-#define CERT_L2 "Se succede anche a casa, aggiorna Dreamware."
+#define CERT_TITLE TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN)
+#define CERT_L1 TXT(TX_IN_HOTEL_O_AL_BAR_SERVE_PRIMA)
+#define CERT_L2 TXT(TX_SE_SUCCEDE_ANCHE_A_CASA)
 /* LOGIN_PIN_REQ della PS5 (il core torna DW_ERR_UNSUPPORTED): l'utente registrato ha un codice di accesso */
-#define CODICE_TITLE "La PS5 chiede il codice di accesso"
-#define CODICE_L1 "Dreamware non lo supporta ancora: toglilo dal tuo utente,"
-#define CODICE_L2 "nelle impostazioni della PS5, poi riprova."
+#define CODICE_TITLE TXT(TX_LA_PS5_CHIEDE_IL_CODICE)
+#define CODICE_L1 TXT(TX_DREAMWARE_NON_LO_SUPPORTA)
+#define CODICE_L2 TXT(TX_NELLE_IMPOSTAZIONI_DELLA_PS5)
+
+/* Perché la PS5 ha rifiutato, e com'è finita una connessione: le stesse frasi di dw_rp_reason_str e dw_connect_status_str, che
+ * restano per il registro, nella lingua dello schermo. */
+static const char *motivo_testo(uint32_t motivo)
+{
+	switch (motivo) {
+	case DW_RP_REASON_REGIST_FAILED: return TXT(TX_REGISTRAZIONE_RIFIUTATA_PIN);
+	case DW_RP_REASON_INVALID_PSN_ID: return TXT(TX_ID_ACCOUNT_PSN_NON_VALIDO);
+	case DW_RP_REASON_IN_USE: return TXT(TX_UN_ALTRA_SESSIONE_REMOTE_PLAY_E);
+	case DW_RP_REASON_CRASH: return TXT(TX_REMOTE_PLAY_SI_E_BLOCCATO_SULLA);
+	case DW_RP_REASON_RP_VERSION: return TXT(TX_VERSIONE_DI_PROTOCOLLO_NON);
+	case DW_RP_REASON_UNKNOWN: return TXT(TX_ERRORE_NON_SPECIFICATO_DELLA);
+	default: return TXT(TX_MOTIVO_SCONOSCIUTO);
+	}
+}
+
+static const char *stato_testo(dw_connect_status st)
+{
+	switch (st) {
+	case DW_CONNECT_NO_REPLY: return TXT(TX_LA_CONSOLE_NON_RISPONDE_ALLA);
+	case DW_CONNECT_WRONG_CONSOLE: return TXT(TX_ALL_INDIRIZZO_RISPONDE_UN_ALTRA);
+	case DW_CONNECT_UNSUPPORTED: return TXT(TX_NON_E_UNA_PS5_SUPPORTATA);
+	case DW_CONNECT_STANDBY: return TXT(TX_LA_CONSOLE_E_IN_RIPOSO_WAKE_NON);
+	case DW_CONNECT_CTRL: return TXT(TX_CANALE_CTRL_CADUTO_PRIMA_DELL);
+	case DW_CONNECT_OK: /* gli altri hanno già un messaggio loro in play() */
+	case DW_CONNECT_WAKE_FAILED:
+	case DW_CONNECT_BAD_REGIST_KEY:
+	case DW_CONNECT_CANCELLED:
+	case DW_CONNECT_SESSION: break;
+	}
+	return TXT(TX_AVVIO_DELLA_SESSIONE_FALLITO);
+}
 
 /* Messaggio utile per una connessione via Internet non riuscita (stato del core) */
 static void psn_fail_message(const dws_state *s)
@@ -4392,7 +4480,7 @@ static void psn_fail_message(const dws_state *s)
 	const dw_psnc_result *pr = &s->psn;
 	DW_LOGI("gioco: via Internet non riuscita: %s (fase \"%s\")", dw_psnc_status_str(pr->status),
 	        dw_psnc_phase_name(pr->phase));
-	const char *t = "Connessione via Internet non riuscita", *l1 = "Riprova fra poco.", *l2 = NULL;
+	const char *t = TXT(TX_CONNESSIONE_VIA_INTERNET_NON), *l1 = TXT(TX_RIPROVA_FRA_POCO), *l2 = NULL;
 	char wait[96];
 	switch (pr->status) {
 	case DW_PSNC_AUTH: {
@@ -4404,13 +4492,13 @@ static void psn_fail_message(const dws_state *s)
 		const int q = dwp_get_state() == DWP_CHIUSO ? sgt_per_psn(dwp_perche()) : -1;
 		if (q >= 0) { /* Sony non c'entra: è il file salvato che non si apre */
 			ott_finestra f;
-			sgt_finestra(&f, OTT_IT, q);
+			sgt_finestra(&f, lng_lingua(), q);
 			if (finestra_ott(&f) == 1 && f.o[0])
 				psn_login_flow();
 			return;
 		}
-		dialog4_t d = {"Rifai l'accesso all'account PSN", "Sony non accetta più l'accesso di questa PSVITA.",
-		               "Rifallo con il telefono: ci vuole un minuto.", NULL, "Rifai l'accesso", "Più tardi", NULL, false, NULL, false};
+		dialog4_t d = {TXT(TX_RIFAI_L_ACCESSO_ALL_ACCOUNT_PSN), TXT(TX_SONY_NON_ACCETTA_PIU_L_ACCESSO),
+		               TXT(TX_RIFALLO_CON_IL_TELEFONO_CI), NULL, TXT(TX_RIFAI_L_ACCESSO), TXT(TX_PIU_TARDI), NULL, false, NULL, false};
 		if (confirm(&d))
 			psn_login_flow();
 		return;
@@ -4418,17 +4506,17 @@ static void psn_fail_message(const dws_state *s)
 	case DW_PSNC_CLOCK:
 		t = CLOCK_TITLE;
 		l1 = CLOCK_FIX;
-		l2 = "poi riprova (se l'ora è giusta, aggiorna Dreamware).";
+		l2 = TXT(TX_POI_RIPROVA_SE_L_ORA_E_GIUSTA);
 		break;
 	case DW_PSNC_UNREACHABLE:
 		if (pr->phase == DW_PSNC_PH_LOGIN && dwp_refreshed() && dwp_refresh_result() == DW_PSN_AUTH_WAIT) {
-			t = "Sony chiede di aspettare"; /* rinnovo dell'accesso con HTTP 429 */
-			l1 = "Troppe richieste in poco tempo: riprova fra qualche minuto.";
+			t = TXT(TX_SONY_CHIEDE_DI_ASPETTARE); /* rinnovo dell'accesso con HTTP 429 */
+			l1 = TXT(TX_TROPPE_RICHIESTE_IN_POCO_TEMPO);
 			break;
 		}
-		t = "Non riesco a raggiungere PSN";
-		l1 = "Controlla che questa rete Wi-Fi abbia Internet.";
-		l2 = "In hotel o al bar a volte serve prima un accesso dal browser.";
+		t = TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN);
+		l1 = TXT(TX_CONTROLLA_CHE_QUESTA_RETE_WI_FI);
+		l2 = TXT(TX_IN_HOTEL_O_AL_BAR_A_VOLTE_SERVE);
 		break;
 	case DW_PSNC_CERT:
 		t = CERT_TITLE;
@@ -4436,36 +4524,38 @@ static void psn_fail_message(const dws_state *s)
 		l2 = CERT_L2;
 		break;
 	case DW_PSNC_NO_CONSOLE:
-		t = "La PS5 non risulta nel tuo account PSN";
-		l1 = "Controlla che abbia la Riproduzione remota attiva,";
-		l2 = "lo stesso account PSN e lo stesso nome che vedi qui.";
+		t = TXT(TX_LA_PS5_NON_RISULTA_NEL_TUO);
+		l1 = TXT(TX_CONTROLLA_CHE_ABBIA_LA);
+		l2 = TXT(TX_LO_STESSO_ACCOUNT_PSN_E_LO);
 		break;
 	case DW_PSNC_COOLDOWN:
-		t = "PSN chiede di aspettare";
-		if (pr->retry_min_s > 0)
-			snprintf(wait, sizeof(wait), "Riprova fra %d minuti, non prima.", (pr->retry_min_s + 59) / 60);
+		t = TXT(TX_PSN_CHIEDE_DI_ASPETTARE);
+		if (pr->retry_min_s > 0 && pr->retry_min_s <= 60)
+			snprintf(wait, sizeof(wait), "%s", TXT(TX_RIPROVA_FRA_UN_MINUTO_NON_PRIMA));
+		else if (pr->retry_min_s > 0)
+			dwt_componi(wait, sizeof(wait), TXT(TX_RIPROVA_FRA_MINUTI_NON_PRIMA), (dwt_valori){.n = {(pr->retry_min_s + 59) / 60}});
 		else
-			snprintf(wait, sizeof(wait), "Riprova fra qualche minuto, non prima.");
+			snprintf(wait, sizeof(wait), "%s", TXT(TX_RIPROVA_FRA_QUALCHE_MINUTO_NON));
 		l1 = wait;
 		break;
 	case DW_PSNC_NO_ANSWER:
-		t = "La PS5 non ha risposto";
-		l1 = "Da fuori si accende solo dalla modalità riposo, con";
-		l2 = "\"Resta connesso a Internet\" e l'accensione dalla rete attivi.";
+		t = TXT(TX_LA_PS5_NON_HA_RISPOSTO);
+		l1 = TXT(TX_DA_FUORI_SI_ACCENDE_SOLO_DALLA);
+		l2 = TXT(TX_RESTA_CONNESSO_A_INTERNET_E_L);
 		break;
 	case DW_PSNC_PUNCH:
-		t = "Collegamento diretto non riuscito";
-		l1 = "Questa rete non lo permette (succede con alcuni hotspot";
-		l2 = "e reti pubbliche): prova un'altra rete Wi-Fi.";
+		t = TXT(TX_COLLEGAMENTO_DIRETTO_NON);
+		l1 = TXT(TX_QUESTA_RETE_NON_LO_PERMETTE);
+		l2 = TXT(TX_E_RETI_PUBBLICHE_PROVA_UN_ALTRA);
 		break;
 	case DW_PSNC_IN_USE:
-		t = "PS5 già in uso";
-		l1 = "C'è un'altra sessione Remote Play attiva: chiudila,";
-		l2 = "oppure riprova fra un minuto.";
+		t = TXT(TX_PS5_GIA_IN_USO);
+		l1 = TXT(TX_C_E_UN_ALTRA_SESSIONE);
+		l2 = TXT(TX_OPPURE_RIPROVA_FRA_UN_MINUTO);
 		break;
 	case DW_PSNC_PSN:
-		t = "PSN ha risposto in modo inatteso";
-		l1 = "Riprova fra qualche minuto.";
+		t = TXT(TX_PSN_HA_RISPOSTO_IN_MODO);
+		l1 = TXT(TX_RIPROVA_FRA_QUALCHE_MINUTO);
 		break;
 	default:
 		if (pr->status == DW_PSNC_SESSION && pr->ctrl_ok && pr->err == DW_ERR_UNSUPPORTED) {
@@ -4474,10 +4564,10 @@ static void psn_fail_message(const dws_state *s)
 			l2 = CODICE_L2;
 			break;
 		}
-		l1 = "Riprova fra poco; se succede ancora, riavvia la PS5.";
+		l1 = TXT(TX_RIPROVA_FRA_POCO_SE_SUCCEDE);
 		break;
 	}
-	dialog4_t d = {t, l1, l2, NULL, "Ho capito", NULL, NULL, false, NULL, true};
+	dialog4_t d = {t, l1, l2, NULL, TXT(TX_HO_CAPITO), NULL, NULL, false, NULL, true};
 	choose(&d);
 }
 
@@ -4519,7 +4609,7 @@ static void play_annullata(const char *quando)
 	if (G.power_ask)
 		power_dialog();
 	else
-		toast(TOAST_INFO, "Connessione annullata");
+		toast(TOAST_INFO, TXT(TX_CONNESSIONE_ANNULLATA));
 }
 
 /* Account PSN collegato: la via Internet c'è */
@@ -4562,7 +4652,7 @@ static void play(int idx)
 	console_t k = C.c[idx];
 	cons_unlock();
 	if (!k.registered) {
-		toast(TOAST_INFO, "Console da registrare: {X} sulla console per registrarla");
+		toast(TOAST_INFO, TXT(TX_CONSOLE_DA_REGISTRARE_SULLA));
 		return;
 	}
 	dw_registration *reg = sgr_posto(idx); /* resta lì per tutta la partita: nessuna copia */
@@ -4575,7 +4665,7 @@ static void play(int idx)
 	const bool psn_ok = psn_collegato();
 #if DW_STRUMENTI
 	if (force_psn && !psn_ok) {
-		toast(TOAST_WARN, "Account PSN non collegato: collegalo da Console > Account PSN");
+		toast(TOAST_WARN, TXT(TX_ACCOUNT_PSN_NON_COLLEGATO));
 		return;
 	}
 #endif
@@ -4966,34 +5056,34 @@ static void play(int idx)
 	} else if (!streamed && !G.cancel && r.status == DW_CONNECT_NO_REPLY && dwp_get_state() == DWP_REJECTED) {
 		if (!lock_up()) { /* dietro il blocco l'avviso resta per la finestra dell'XMB, dopo lo sblocco */
 			dwp_take_rejected_notice();
-			dialog4_t d = {"PS5 non trovata in questa rete", "Per giocare fuori casa rifai l'accesso all'account PSN",
-			               "con il telefono (Sony non accetta più quello di prima).", NULL, "Rifai l'accesso",
-			               "Chiudi", NULL, false, NULL, false};
+			dialog4_t d = {TXT(TX_PS5_NON_TROVATA_IN_QUESTA_RETE), TXT(TX_PER_GIOCARE_FUORI_CASA_RIFAI_L),
+			               TXT(TX_CON_IL_TELEFONO_SONY_NON), NULL, TXT(TX_RIFAI_L_ACCESSO),
+			               TXT(TX_CHIUDI), NULL, false, NULL, false};
 			if (confirm(&d))
 				psn_login_flow();
 		}
 	} else if (!streamed && !G.cancel && r.status == DW_CONNECT_NO_REPLY && !psn_collegato()) {
 		/* chi non ha collegato l'account di solito è in casa: prima il consiglio per la casa */
-		dialog4_t d = {"PS5 non trovata in questa rete", "In casa: controlla che la PS5 sia accesa o a riposo.",
-		               "Fuori casa: collega prima Console > Account PSN.", NULL, "Ho capito", NULL, NULL,
+		dialog4_t d = {TXT(TX_PS5_NON_TROVATA_IN_QUESTA_RETE), TXT(TX_IN_CASA_CONTROLLA_CHE_LA_PS5),
+		               TXT(TX_FUORI_CASA_COLLEGA_PRIMA), NULL, TXT(TX_HO_CAPITO), NULL, NULL,
 		               false, NULL, true};
 		choose(&d);
 	} else if (!streamed && !G.cancel && r.status == DW_CONNECT_CTRL && r.err == DW_ERR_UNSUPPORTED) {
-		dialog4_t d = {CODICE_TITLE, CODICE_L1, CODICE_L2, NULL, "Ho capito", NULL, NULL, false, NULL, true};
+		dialog4_t d = {CODICE_TITLE, CODICE_L1, CODICE_L2, NULL, TXT(TX_HO_CAPITO), NULL, NULL, false, NULL, true};
 		choose(&d);
 	} else if (!streamed) {
 		char msg[128];
 		if (G.cancel || r.status == DW_CONNECT_CANCELLED)
-			snprintf(msg, sizeof(msg), "Connessione annullata");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_CONNESSIONE_ANNULLATA));
 		else if (r.status == DW_CONNECT_SESSION && r.reason == DW_RP_REASON_IN_USE)
-			snprintf(msg, sizeof(msg), "La PS5 ha un'altra sessione Remote Play attiva");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_LA_PS5_HA_UN_ALTRA_SESSIONE));
 		else if (r.status == DW_CONNECT_WAKE_FAILED) /* se non accetta più questa Vita, al tentativo dopo lo dice */
-			snprintf(msg, sizeof(msg), "La PS5 non si è accesa: accendila a mano e riprova");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_LA_PS5_NON_SI_E_ACCESA));
 		else if (r.status == DW_CONNECT_SESSION && r.err == DW_ERR_REFUSED &&
 		         (r.reason == DW_RP_REASON_CRASH || r.reason == DW_RP_REASON_RP_VERSION))
-			snprintf(msg, sizeof(msg), "Connessione rifiutata: %s", dw_rp_reason_str(r.reason));
+			dwt_componi(msg, sizeof(msg), TXT(TX_CONNESSIONE_RIFIUTATA), (dwt_valori){.s = {motivo_testo(r.reason)}});
 		else
-			snprintf(msg, sizeof(msg), "Connessione non riuscita: %s", dw_connect_status_str(r.status));
+			dwt_componi(msg, sizeof(msg), TXT(TX_CONNESSIONE_NON_RIUSCITA_2), (dwt_valori){.s = {stato_testo(r.status)}});
 		/* rifiuto della PS5 (HTTP diverso da 200) o chiavi salvate inutilizzabili:
 		 * forse non riconosce più questa Vita */
 		const char *why = NULL;
@@ -5001,9 +5091,9 @@ static void play(int idx)
 		    r.reason == DW_RP_REASON_CRASH || r.reason == DW_RP_REASON_RP_VERSION)
 			why = NULL;
 		else if (r.status == DW_CONNECT_SESSION && r.err == DW_ERR_REFUSED)
-			why = "La PS5 ha rifiutato la connessione.";
+			why = TXT(TX_LA_PS5_HA_RIFIUTATO_LA);
 		else if (r.status == DW_CONNECT_BAD_REGIST_KEY)
-			why = "I dati salvati di questa PS5 non sono validi.";
+			why = TXT(TX_I_DATI_SALVATI_DI_QUESTA_PS5);
 		if (why) {
 			DW_LOGI("gioco: rifiutata (%s, motivo 0x%08x): offro di registrarla di nuovo", dw_connect_status_str(r.status),
 			        (unsigned)r.reason);
@@ -5012,10 +5102,10 @@ static void play(int idx)
 			toast(G.cancel || r.status == DW_CONNECT_CANCELLED ? TOAST_INFO : TOAST_WARN, msg);
 		}
 	} else if (e != DW_OK) {
-		toast(TOAST_WARN, s->st->disconnected_by_console || s->psn_terminated ? "La console ha chiuso la sessione"
-		                                                                      : "Collegamento con la console perso");
+		toast(TOAST_WARN, s->st->disconnected_by_console || s->psn_terminated ? TXT(TX_LA_CONSOLE_HA_CHIUSO_LA)
+		                                                                      : TXT(TX_COLLEGAMENTO_CON_LA_CONSOLE));
 	} else if (G.goto_bed) {
-		toast(TOAST_OK, "PS5 messa in riposo");
+		toast(TOAST_OK, TXT(TX_PS5_MESSA_IN_RIPOSO));
 	}
 	C.search_now = true; /* stato aggiornato al ritorno */
 	if (G.poweroff) {
@@ -5143,7 +5233,7 @@ static bool ime_text(const char *title, bool numeric, unsigned maxlen, const cha
 	int r = sceImeDialogInit(&p);
 	if (r < 0) {
 		DW_LOGW("ui: tastiera di sistema non disponibile: 0x%08x", (unsigned)r);
-		toast(TOAST_WARN, "Tastiera non disponibile");
+		toast(TOAST_WARN, TXT(TX_TASTIERA_NON_DISPONIBILE));
 		return false;
 	}
 	uig_set_dialog(true);
@@ -5355,8 +5445,8 @@ static bool confirm(const dialog4_t *d)
 static void power_dialog(void)
 {
 	DW_LOGI("ui: tasto di accensione tenuto: Spegnere la Vita?");
-	dialog4_t d = {"Spegnere la PSVITA?", "Per metterla a riposo basta una pressione breve del tasto.", NULL, NULL,
-	               "Spegni", "Annulla", NULL, false, "Riavvia", false};
+	dialog4_t d = {TXT(TX_SPEGNERE_LA_PSVITA), TXT(TX_PER_METTERLA_A_RIPOSO_BASTA_UNA), NULL, NULL,
+	               TXT(TX_SPEGNI), TXT(TX_ANNULLA), NULL, false, TXT(TX_RIAVVIA), false};
 	g_in_power_dialog = true;
 	int c = choose(&d);
 	g_in_power_dialog = false;
@@ -5399,8 +5489,8 @@ static void overlay_bar_dialog(void *arg)
 	uig_icon(d->icon, (float)(x + (w - tw) / 2 - 30), (float)(y + 48), 40, WHITE, 255);
 	uig_text(fb, x + (w - tw) / 2 + 4, y + 60, d->title, WHITE, 255);
 	char lv[40];
-	snprintf(lv, sizeof(lv), "Livello %d su %d%s", d->level, BR_LEVELS,
-	         d->std_level > 0 && d->level == d->std_level ? " · di serie" : "");
+	dwt_componi(lv, sizeof(lv), TXT(TX_LIVELLO_SU),
+	            (dwt_valori){.s = {d->std_level > 0 && d->level == d->std_level ? TXT(TX_DI_SERIE) : ""}, .n = {d->level, BR_LEVELS}});
 	uig_text(fs, x + (w - uig_text_width(fs, lv)) / 2, y + 100, lv, SUBTLE, 235);
 	for (int l = 1; l <= BR_LEVELS; l++)
 		uig_rect(BR_X + (l - 1) * (BR_SEG + BR_GAP), BR_Y, BR_SEG, BR_H, l <= d->level ? WHITE : SUBTLE,
@@ -5409,7 +5499,7 @@ static void overlay_bar_dialog(void *arg)
 		const char *n = d->note_short && uig_text_width(fs, d->note) > w - 48 ? d->note_short : d->note;
 		uig_text(fs, x + (w - uig_text_width(fs, n)) / 2, BR_Y + BR_H + 32, n, SUBTLE, 235);
 	}
-	const char *hint = "{+} o tocco: regola     {X} fatto";
+	const char *hint = TXT(TX_O_TOCCO_REGOLA_FATTO);
 	draw_hint(UIG_F_SMALL, x + (w - hint_width(UIG_F_SMALL, hint)) / 2, y + h - 28, hint, WHITE, 150);
 }
 
@@ -5482,7 +5572,7 @@ static void bar_dialog(bar_dlg_t *d)
 static void brightness_dialog(void)
 {
 	brightness_read();
-	bar_dlg_t d = {"Luminosità", UIG_IT_BRIGHT, M.level, 0, NULL, NULL, brightness_set};
+	bar_dlg_t d = {TXT(TX_LUMINOSITA), UIG_IT_BRIGHT, M.level, 0, NULL, NULL, brightness_set};
 	bar_dialog(&d);
 }
 
@@ -5491,12 +5581,12 @@ static void brightness_dialog(void)
 static void mic_threshold_dialog(void)
 {
 	int before = S.mic_thr;
-	bar_dlg_t d = {"Soglia del microfono",
+	bar_dlg_t d = {TXT(TX_SOGLIA_DEL_MICROFONO),
 	               S.mic ? UIG_IT_MIC : UIG_IT_MIC_OFF, /* come la voce dell'XMB */
 	               S.mic_thr,
 	               DW_VOICE_THR_DEFAULT,
-	               "Più alta: serve una voce più forte. Più bassa: passano anche i rumori.",
-	               "Più alta: serve una voce più forte",
+	               TXT(TX_PIU_ALTA_SERVE_UNA_VOCE_PIU),
+	               TXT(TX_PIU_ALTA_SERVE_UNA_VOCE_PIU_2),
 	               mic_thr_set};
 	bar_dialog(&d);
 	if (S.mic_thr != before)
@@ -5541,12 +5631,12 @@ static void overlay_zones(void *arg)
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
 	int x = 60, y = 24, w = 840, h = 496;
 	draw_window(x, y, w, h);
-	const char *title = "Touch posteriore";
+	const char *title = TXT(TX_TOUCH_POSTERIORE_2);
 	int tw = uig_text_width(fb, title);
 	uig_icon(UIG_IT_REAR, (float)(x + (w - tw) / 2 - 30), (float)(y + 48), 40, WHITE, 255);
 	uig_text(fb, x + (w - tw) / 2 + 4, y + 60, title, WHITE, 255);
-	const char *l1 = "Tienila come quando giochi: un tocco breve dietro sposta lì la zona di quel lato.";
-	const char *l2 = "Con il dito dentro una zona, la zona si accende: così provi se ci arrivi comodo.";
+	const char *l1 = TXT(TX_TIENILA_COME_QUANDO_GIOCHI_UN);
+	const char *l2 = TXT(TX_CON_IL_DITO_DENTRO_UNA_ZONA_LA);
 	uig_text(fs, x + (w - uig_text_width(fs, l1)) / 2, y + 100, l1, SUBTLE, 235);
 	uig_text(fs, x + (w - uig_text_width(fs, l2)) / 2, y + 126, l2, SUBTLE, 235);
 	/* il pannello visto dal davanti, con i bordi della Vita */
@@ -5562,9 +5652,9 @@ static void overlay_zones(void *arg)
 	for (int i = 0; i < e->ndots; i++)
 		uig_icon(UIG_ICON_DISC, (float)(ZE_X + e->dot[i][0] * ZE_W / 1000), (float)(ZE_Y + e->dot[i][1] * ZE_H / 1000),
 		         30, WHITE, 230);
-	const char *st = memcmp(e->z, k_zone_default, sizeof(k_zone_default)) == 0 ? "Zone predefinite" : "Zone spostate";
+	const char *st = memcmp(e->z, k_zone_default, sizeof(k_zone_default)) == 0 ? TXT(TX_ZONE_PREDEFINITE) : TXT(TX_ZONE_SPOSTATE);
 	uig_text(fs, ZE_X, ZE_Y + ZE_H + 30, st, SUBTLE, 200);
-	const char *hint = "{X} salva     {^} ripristina predefinite     {O} annulla";
+	const char *hint = TXT(TX_SALVA_RIPRISTINA_PREDEFINITE);
 	draw_hint(UIG_F_SMALL, x + (w - hint_width(UIG_F_SMALL, hint)) / 2, y + h - 28, hint, WHITE, 150);
 }
 
@@ -5704,7 +5794,7 @@ static void zone_editor(void)
 			DW_LOGI("ui: touch posteriore, zone salvate: sinistra %d,%d-%d,%d, destra %d,%d-%d,%d (millesimi)%s", S.zone[0][0],
 			        S.zone[0][1], S.zone[0][2], S.zone[0][3], S.zone[1][0], S.zone[1][1], S.zone[1][2], S.zone[1][3],
 			        zones_default() ? ", predefinite" : "");
-			toast(TOAST_OK, zones_default() ? "Touch posteriore: zone predefinite" : "Touch posteriore: zone salvate");
+			toast(TOAST_OK, zones_default() ? TXT(TX_TOUCH_POSTERIORE_ZONE) : TXT(TX_TOUCH_POSTERIORE_ZONE_SALVATE));
 			break;
 		}
 		if (pressed & SCE_CTRL_CIRCLE) {
@@ -5721,22 +5811,22 @@ static bool ask_account(void)
 {
 	char in[64], b64[24];
 	/* campo vuoto: quello salvato non si mostra (la PSVITA può fotografare lo schermo dopo un blocco) */
-	if (!ime_text("ID account PSN (12 caratteri o numero)", false, 24, NULL, in, sizeof(in)))
+	if (!ime_text(TXT(TX_ID_ACCOUNT_PSN_12_CARATTERI_O), false, 24, NULL, in, sizeof(in)))
 		return false;
 	const bool valido = account_normalize(in, b64, sizeof(b64));
 	dw_psn_wipe(in, sizeof(in));
 	if (!valido) {
-		toast(TOAST_WARN, "ID account non valido: 12 caratteri con = finale, o solo cifre");
+		toast(TOAST_WARN, TXT(TX_ID_ACCOUNT_NON_VALIDO_12));
 		return false;
 	}
 	const bool salvato = account_save(b64);
 	dw_psn_wipe(b64, sizeof(b64));
 	if (!salvato) {
-		toast(TOAST_WARN, "ID account: salvataggio non riuscito");
+		toast(TOAST_WARN, TXT(TX_ID_ACCOUNT_SALVATAGGIO_NON));
 		return false;
 	}
 	g_account_set = true;
-	toast(TOAST_OK, "ID account PSN salvato"); /* il valore non va mai nel log */
+	toast(TOAST_OK, TXT(TX_ID_ACCOUNT_PSN_SALVATO)); /* il valore non va mai nel log */
 	return true;
 }
 
@@ -5762,9 +5852,9 @@ static void offer_reregister_all(int from)
 			continue;
 		if (!lock_up()) {
 			char l1[112];
-			snprintf(l1, sizeof(l1), "%s apre ancora l'utente PSN di prima.", name);
-			dialog4_t d = {"ID account cambiato", l1, "Registrala di nuovo per usare il nuovo account.", NULL,
-			               "Registra di nuovo", "Non ora", NULL, false, NULL, false};
+			dwt_componi(l1, sizeof(l1), TXT(TX_APRE_ANCORA_L_UTENTE_PSN_DI), (dwt_valori){.s = {name}});
+			dialog4_t d = {TXT(TX_ID_ACCOUNT_CAMBIATO), l1, TXT(TX_REGISTRALA_DI_NUOVO_PER_USARE), NULL,
+			               TXT(TX_REGISTRA_DI_NUOVO), TXT(TX_NON_ORA), NULL, false, NULL, false};
 			if (confirm(&d)) {
 				register_console(i, true);
 				continue;
@@ -5869,21 +5959,21 @@ static void overlay_qr(void *arg)
 	uig_qr_draw(qx + DW_QR_QUIET * v->px, qy + DW_QR_QUIET * v->px, v->px);
 	fnt_face *fb = uig_font(UIG_F_BIG);
 	int x = QRW_COL_X, y = QRW_Y + 64;
-	uig_text(fb, x, y, "Account PSN", WHITE, 255);
+	uig_text(fb, x, y, TXT(TX_ACCOUNT_PSN), WHITE, 255);
 	draw_chips(x, y + 16, 0); /* categoria Console */
 	y += 72;
 	y = draw_wrapped(UIG_F_SUB, x, y, QRW_COL_W, 28,
-	                 "Inquadra con il telefono, accedi al tuo account PSN, poi scrivi qui il codice che compare.", WHITE,
+	                 TXT(TX_INQUADRA_CON_IL_TELEFONO_ACCEDI), WHITE,
 	                 245);
 	y += 10;
 	y = draw_wrapped(UIG_F_SMALL, x, y, QRW_COL_W, 24,
-	                 "Il codice è nella barra dell'indirizzo del telefono, dopo \"code=\": 6 caratteri.", SUBTLE, 235);
+	                 TXT(TX_IL_CODICE_E_NELLA_BARRA_DELL), SUBTLE, 235);
 	if (v->note) {
 		y += 10;
 		draw_wrapped(UIG_F_SMALL, x, y, QRW_COL_W, 24, v->note, g_th->warn_text, 255);
 	}
-	draw_button(QRW_BTN_X, QRW_BTN_Y1, QRW_BTN_W, DLG_BH, UIG_ICON_BTN_CROSS, "Scrivi il codice", v->pressed == 1);
-	draw_button(QRW_BTN_X, QRW_BTN_Y2, QRW_BTN_W, DLG_BH, UIG_ICON_BTN_CIRCLE, "Annulla", v->pressed == 2);
+	draw_button(QRW_BTN_X, QRW_BTN_Y1, QRW_BTN_W, DLG_BH, UIG_ICON_BTN_CROSS, TXT(TX_SCRIVI_IL_CODICE), v->pressed == 1);
+	draw_button(QRW_BTN_X, QRW_BTN_Y2, QRW_BTN_W, DLG_BH, UIG_ICON_BTN_CIRCLE, TXT(TX_ANNULLA), v->pressed == 2);
 }
 
 static int qr_button_at(int x, int y)
@@ -5955,7 +6045,7 @@ static void overlay_testo(void *arg)
 	}
 	char conta[48];
 	if (t->attesa_s > 0)
-		ott_delicata_x(conta, sizeof(conta), OTT_IT, t->attesa_s);
+		ott_delicata_x(conta, sizeof(conta), lng_lingua(), t->attesa_s);
 	draw_button_a(DLG_BX_YES, TST_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CROSS, t->attesa_s > 0 ? conta : t->x, t->premuto == 1,
 	              t->attesa_s > 0 ? BTN_SPENTO : 255);
 	draw_button(DLG_BX_NO, TST_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CIRCLE, t->o, t->premuto == 2);
@@ -5994,12 +6084,12 @@ static void licenza_apri(void)
 	char riga[64], codice[160];
 	testo_t t;
 	memset(&t, 0, sizeof(t));
-	ott_componi(riga, sizeof(riga), OTT_IT, OTT_T_LIC_RIGA, DW_VERSIONE, NULL, 0, 0);
-	t.titolo = ott_testo(OTT_IT, OTT_T_LICENZA);
+	ott_componi(riga, sizeof(riga), lng_lingua(), OTT_T_LIC_RIGA, DW_VERSIONE, NULL, 0, 0);
+	t.titolo = ott_testo(lng_lingua(), OTT_T_LICENZA);
 	t.riga = riga;
 	t.p = p;
-	t.n = ott_licenza(p, OTT_IT, dw_ota_canale_repo(DW_OTA_CANALE_STABILE), codice, sizeof(codice));
-	t.x = ott_testo(OTT_IT, OTT_T_CHIUDI);
+	t.n = ott_licenza(p, lng_lingua(), dw_ota_canale_repo(DW_OTA_CANALE_STABILE), codice, sizeof(codice));
+	t.x = ott_testo(lng_lingua(), OTT_T_CHIUDI);
 	finestra_testo(&t, 0);
 }
 
@@ -6008,9 +6098,9 @@ static void overlay_login_wait(void *arg)
 {
 	static const char *dots[4] = {"", ".", "..", "..."};
 	char line[64];
-	snprintf(line, sizeof(line), "%s%s", arg ? (const char *)arg : "Collego l'account PSN",
+	snprintf(line, sizeof(line), "%s%s", arg ? (const char *)arg : TXT(TX_COLLEGO_L_ACCOUNT_PSN),
 	         dots[(dw_time_ms() / 400) % 4]);
-	dialog4_t d = {"Account PSN", line, NULL, "Attendi qualche secondo", NULL, NULL, NULL, false, NULL, false};
+	dialog4_t d = {TXT(TX_ACCOUNT_PSN), line, NULL, TXT(TX_ATTENDI_QUALCHE_SECONDO), NULL, NULL, NULL, false, NULL, false};
 	overlay_dialog4(&d);
 }
 
@@ -6024,7 +6114,7 @@ static void info_dialog(const char *title, const char *l1, const char *l2)
 		toast(TOAST_WARN, title);
 		return;
 	}
-	dialog4_t d = {title, l1, l2, NULL, "Ho capito", NULL, NULL, false, NULL, true};
+	dialog4_t d = {title, l1, l2, NULL, TXT(TX_HO_CAPITO), NULL, NULL, false, NULL, true};
 	choose(&d);
 }
 
@@ -6037,7 +6127,7 @@ static void psn_login_flow(void)
 		return;
 	}
 	if (!dwtls_clock_ok()) {
-		info_dialog(CLOCK_TITLE, CLOCK_FIX, "poi rifai l'accesso.");
+		info_dialog(CLOCK_TITLE, CLOCK_FIX, TXT(TX_POI_RIFAI_L_ACCESSO));
 		return;
 	}
 	/* un rinnovo all'accensione ancora in corso tiene il file dei token: si aspetta qui con la
@@ -6046,7 +6136,7 @@ static void psn_login_flow(void)
 	dwo_rete_ferma();
 	while ((dwp_refresh_busy() || dwo_rete_occupata()) && !g_quit) {
 		wait_lock_input();
-		frame(overlay_login_wait, (void *)"Controllo l'accesso");
+		frame(overlay_login_wait, (void *)TXT(TX_CONTROLLO_L_ACCESSO));
 	}
 	char duid[DW_PSN_DUID_LEN + 1];
 	char *url = (char *)malloc(2048);
@@ -6084,7 +6174,7 @@ static void psn_login_flow(void)
 	}
 	if (!ready) {
 		memset(duid, 0, sizeof(duid));
-		toast(TOAST_WARN, "Codice QR non disponibile");
+		toast(TOAST_WARN, TXT(TX_CODICE_QR_NON_DISPONIBILE));
 		return;
 	}
 	bool linked = false;
@@ -6092,15 +6182,15 @@ static void psn_login_flow(void)
 		if (qr_window(&v) != 1)
 			break;
 		char in[260];
-		if (!ime_text("Codice dell'accesso PSN (6 caratteri dopo code=)", false, 256, NULL, in, sizeof(in)))
+		if (!ime_text(TXT(TX_CODICE_DELL_ACCESSO_PSN_6), false, 256, NULL, in, sizeof(in)))
 			continue;
 		char code[DW_PSN_CODE_MAX];
 		dw_err ce = dw_psn_extract_code(in, code, sizeof(code));
 		bool sony_error = strstr(in, "error=") != NULL;
 		dw_psn_wipe(in, sizeof(in));
 		if (ce != DW_OK) {
-			v.note = sony_error ? "Sony ha annullato l'accesso: rifallo dal telefono."
-			                    : "Non trovo il codice: scrivi i 6 caratteri dopo \"code=\".";
+			v.note = sony_error ? TXT(TX_SONY_HA_ANNULLATO_L_ACCESSO)
+			                    : TXT(TX_NON_TROVO_IL_CODICE_SCRIVI_I_6);
 			continue;
 		}
 		/* un rinnovo all'accensione ancora in corso finisce prima (stesso file) */
@@ -6111,7 +6201,7 @@ static void psn_login_flow(void)
 		bool started = dwp_login_start(code, duid);
 		dw_psn_wipe(code, sizeof(code));
 		if (!started) {
-			v.note = "Accesso non avviato: riprova.";
+			v.note = TXT(TX_ACCESSO_NON_AVVIATO_RIPROVA);
 			continue;
 		}
 		while (dwp_login_busy() && !g_quit) {
@@ -6137,36 +6227,35 @@ static void psn_login_flow(void)
 					uig_qr_clear();
 					/* dietro la schermata di blocco (accesso finito durante uno standby) un popup al
 					 * posto della finestra, e le domande dopo lo sblocco (offer_reregister_all) */
-					info_dialog("Account diverso da prima", "L'account del telefono non è quello con cui",
-					            "hai registrato le PS5: ora ti chiedo di registrarle di nuovo.");
+					info_dialog(TXT(TX_ACCOUNT_DIVERSO_DA_PRIMA), TXT(TX_L_ACCOUNT_DEL_TELEFONO_NON_E),
+					            TXT(TX_HAI_REGISTRATO_LE_PS5_ORA_TI));
 					offer_reregister_all(0);
 				}
 			}
 			if (res.saved)
-				toast(TOAST_OK, "Account PSN collegato: ora puoi giocare anche fuori casa");
+				toast(TOAST_OK, TXT(TX_ACCOUNT_PSN_COLLEGATO_ORA_PUOI));
 			else
-				toast(TOAST_WARN, "Accesso riuscito ma NON salvato: libera spazio sulla memory card");
+				toast(TOAST_WARN, TXT(TX_ACCESSO_RIUSCITO_MA_NON_SALVATO));
 			linked = res.saved;
 			break;
 		}
 		dw_psn_wipe(res.account_b64, sizeof(res.account_b64));
 		if (res.status == DW_PSN_AUTH_CODE_BAD) {
-			v.note = "Codice non accettato: è scaduto, già usato o scritto male. Rifai l'accesso dal telefono e "
-			         "scrivi subito il codice nuovo.";
+			v.note = TXT(TX_CODICE_NON_ACCETTATO_E_SCADUTO);
 			continue;
 		}
 		uig_qr_clear();
 		if (res.status == DW_PSN_AUTH_CLOCK)
-			info_dialog(CLOCK_TITLE, CLOCK_FIX, "poi rifai l'accesso.");
+			info_dialog(CLOCK_TITLE, CLOCK_FIX, TXT(TX_POI_RIFAI_L_ACCESSO));
 		else if (res.status == DW_PSN_AUTH_NETWORK)
-			info_dialog("Non riesco a raggiungere PSN", "Controlla che questa rete Wi-Fi abbia Internet,",
-			            "poi rifai l'accesso.");
+			info_dialog(TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN), TXT(TX_CONTROLLA_CHE_QUESTA_RETE_WI_FI_2),
+			            TXT(TX_POI_RIFAI_L_ACCESSO));
 		else if (res.status == DW_PSN_AUTH_CERT)
 			info_dialog(CERT_TITLE, CERT_L1, CERT_L2);
 		else if (res.status == DW_PSN_AUTH_WAIT)
-			info_dialog("Sony chiede di aspettare", "Troppi tentativi in poco tempo:", "rifai l'accesso fra qualche minuto.");
+			info_dialog(TXT(TX_SONY_CHIEDE_DI_ASPETTARE), TXT(TX_TROPPI_TENTATIVI_IN_POCO_TEMPO), TXT(TX_RIFAI_L_ACCESSO_FRA_QUALCHE));
 		else
-			info_dialog("PSN non ha risposto come previsto", "Riprova fra qualche minuto.", NULL);
+			info_dialog(TXT(TX_PSN_HA_RISPOSTO_IN_MODO), TXT(TX_RIPROVA_FRA_QUALCHE_MINUTO), NULL);
 		break;
 	}
 	uig_qr_clear();
@@ -6177,18 +6266,18 @@ static void psn_login_flow(void)
 
 static void psn_unlink_confirm(void)
 {
-	dialog4_t d = {"Scollegare l'account PSN?", "Non potrai giocare fuori casa finché non rifai l'accesso.",
-	               "Il gioco in casa resta come prima.", NULL, "Scollega", "Annulla", NULL, false, NULL, false};
+	dialog4_t d = {TXT(TX_SCOLLEGARE_L_ACCOUNT_PSN), TXT(TX_NON_POTRAI_GIOCARE_FUORI_CASA),
+	               TXT(TX_IL_GIOCO_IN_CASA_RESTA_COME), NULL, TXT(TX_SCOLLEGA), TXT(TX_ANNULLA), NULL, false, NULL, false};
 	if (confirm(&d)) {
 		/* il rinnovo in corso finisce prima (dwp_unlink aspetta lo stesso blocco) */
 		while (dwp_refresh_busy() && !g_quit) {
 			wait_lock_input();
-			frame(overlay_login_wait, (void *)"Controllo l'accesso");
+			frame(overlay_login_wait, (void *)TXT(TX_CONTROLLO_L_ACCESSO));
 		}
 		if (dwp_unlink())
-			toast(TOAST_OK, "Account PSN scollegato");
+			toast(TOAST_OK, TXT(TX_ACCOUNT_PSN_SCOLLEGATO));
 		else
-			toast(TOAST_WARN, SGT_TESTI[SGT_NON_SCOLLEGATO][OTT_IT]);
+			toast(TOAST_WARN, SGT_TESTI[SGT_NON_SCOLLEGATO][lng_lingua()]);
 	}
 }
 
@@ -6199,8 +6288,8 @@ static void account_menu(void)
 	sgr_segreto_riprova(); /* di solito è un confronto */
 	switch (dwp_get_state()) {
 	case DWP_LINKED: {
-		dialog4_t d = {"Account PSN collegato", "Puoi giocare anche fuori casa, via Internet.",
-		               sgr_protezione_ridotta() ? SGT_TESTI[SGT_RIDOTTA][OTT_IT] : "Il gioco in casa non cambia.", NULL, "Rifai l'accesso", "Chiudi", NULL, false, "Scollega", false};
+		dialog4_t d = {TXT(TX_ACCOUNT_PSN_COLLEGATO), TXT(TX_PUOI_GIOCARE_ANCHE_FUORI_CASA),
+		               sgr_protezione_ridotta() ? SGT_TESTI[SGT_RIDOTTA][lng_lingua()] : TXT(TX_IL_GIOCO_IN_CASA_NON_CAMBIA), NULL, TXT(TX_RIFAI_L_ACCESSO), TXT(TX_CHIUDI), NULL, false, TXT(TX_SCOLLEGA), false};
 		c = choose(&d);
 		if (c == 1)
 			psn_login_flow();
@@ -6216,8 +6305,8 @@ static void account_menu(void)
 		}
 		const int q = sgt_per_psn(dwp_perche());
 		ott_finestra f;
-		sgt_finestra(&f, OTT_IT, q < 0 ? SGT_F_NON_ADESSO_PSN : q);
-		dialog4_t d = {f.titolo, f.riga1, f.riga2, NULL, "Rifai l'accesso", "Chiudi", NULL, false, "Scollega", false};
+		sgt_finestra(&f, lng_lingua(), q < 0 ? SGT_F_NON_ADESSO_PSN : q);
+		dialog4_t d = {f.titolo, f.riga1, f.riga2, NULL, TXT(TX_RIFAI_L_ACCESSO), TXT(TX_CHIUDI), NULL, false, TXT(TX_SCOLLEGA), false};
 		c = choose(&d);
 		if (c == 1)
 			psn_login_flow();
@@ -6226,9 +6315,9 @@ static void account_menu(void)
 		break;
 	}
 	case DWP_REJECTED: {
-		dialog4_t d = {"Rifai l'accesso all'account PSN", "Sony non accetta più l'accesso di questa PSVITA.",
-		               "Rifallo con il telefono: ci vuole un minuto.", NULL, "Rifai l'accesso", "Più tardi", NULL, false,
-		               "Scollega", false};
+		dialog4_t d = {TXT(TX_RIFAI_L_ACCESSO_ALL_ACCOUNT_PSN), TXT(TX_SONY_NON_ACCETTA_PIU_L_ACCESSO),
+		               TXT(TX_RIFALLO_CON_IL_TELEFONO_CI), NULL, TXT(TX_RIFAI_L_ACCESSO), TXT(TX_PIU_TARDI), NULL, false,
+		               TXT(TX_SCOLLEGA), false};
 		c = choose(&d);
 		if (c == 1)
 			psn_login_flow();
@@ -6237,9 +6326,9 @@ static void account_menu(void)
 		break;
 	}
 	default: {
-		dialog4_t d = {"Account PSN", "Collegalo una volta, con il telefono:",
-		               "serve per giocare fuori casa, via Internet.", NULL, "Collega", "Annulla", NULL, false,
-		               "Scrivi l'ID", false};
+		dialog4_t d = {TXT(TX_ACCOUNT_PSN), TXT(TX_COLLEGALO_UNA_VOLTA_CON_IL),
+		               TXT(TX_SERVE_PER_GIOCARE_FUORI_CASA), NULL, TXT(TX_COLLEGA), TXT(TX_ANNULLA), NULL, false,
+		               TXT(TX_SCRIVI_L_ID), false};
 		c = choose(&d);
 		if (c == 1)
 			psn_login_flow();
@@ -6280,9 +6369,9 @@ static void overlay_regist_wait(void *arg)
 	const regist_wait_t *w = (const regist_wait_t *)arg;
 	static const char *dots[4] = {"", ".", "..", "..."};
 	char title[96], line[64];
-	snprintf(title, sizeof(title), "Registrazione di %s", w->name);
-	snprintf(line, sizeof(line), "Abbinamento in corso%s", dots[(dw_time_ms() / 400) % 4]);
-	dialog4_t d = {title, line, NULL, "Attendi qualche secondo", NULL, NULL, NULL, false, NULL, false};
+	dwt_componi(title, sizeof(title), TXT(TX_REGISTRAZIONE_DI), (dwt_valori){.s = {w->name}});
+	dwt_componi(line, sizeof(line), TXT(TX_ABBINAMENTO_IN_CORSO), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
+	dialog4_t d = {title, line, NULL, TXT(TX_ATTENDI_QUALCHE_SECONDO), NULL, NULL, NULL, false, NULL, false};
 	overlay_dialog4(&d);
 }
 
@@ -6320,14 +6409,14 @@ static void register_console(int idx, bool again)
 	if (!account_c_e()) {
 		if (g_account_esito == SGR_NON_ADESSO) { /* c'è: rifare l'accesso non serve */
 			ott_finestra f;
-			sgt_finestra(&f, OTT_IT, SGT_F_NON_ADESSO_PS5);
+			sgt_finestra(&f, lng_lingua(), SGT_F_NON_ADESSO_PSN); /* dice anche dove rifarlo, se non si legge mai */
 			finestra_ott(&f);
 			return;
 		}
 		/* niente ID account: l'accesso PSN con il telefono lo dà da solo (e serve anche fuori
 		 * casa); scriverlo a mano resta il ripiego */
-		dialog4_t d = {"Serve il tuo account PSN", "Collegalo con il telefono (serve anche fuori casa),",
-		               "oppure scrivi solo l'ID account.", NULL, "Collega", "Annulla", NULL, false, "Scrivi l'ID", false};
+		dialog4_t d = {TXT(TX_SERVE_IL_TUO_ACCOUNT_PSN), TXT(TX_COLLEGALO_CON_IL_TELEFONO_SERVE),
+		               TXT(TX_OPPURE_SCRIVI_SOLO_L_ID_ACCOUNT), NULL, TXT(TX_COLLEGA), TXT(TX_ANNULLA), NULL, false, TXT(TX_SCRIVI_L_ID), false};
 		int c = choose(&d);
 		if (c == 1)
 			psn_login_flow();
@@ -6337,19 +6426,19 @@ static void register_console(int idx, bool again)
 			return;
 	}
 	char title[96];
-	snprintf(title, sizeof(title), again ? "Registra di nuovo %s" : "Registra %s", k.name);
-	dialog4_t d = {title, "Sulla PS5 apri: Impostazioni > Sistema > Riproduzione remota",
-	               "> Collega dispositivo. Comparirà un PIN di 8 cifre.", NULL, "Inserisci il PIN", "Annulla", NULL, false, NULL, false};
+	dwt_componi(title, sizeof(title), TXT(again ? TX_REGISTRA_DI_NUOVO_2 : TX_REGISTRA), (dwt_valori){.s = {k.name}});
+	dialog4_t d = {title, TXT(TX_SULLA_PS5_APRI_IMPOSTAZIONI),
+	               TXT(TX_COLLEGA_DISPOSITIVO_COMPARIRA), NULL, TXT(TX_INSERISCI_IL_PIN), TXT(TX_ANNULLA), NULL, false, NULL, false};
 	if (!confirm(&d))
 		return;
 	char pin_s[16];
 	uint32_t pin;
-	if (!ime_text("PIN di 8 cifre mostrato dalla PS5", true, 8, NULL, pin_s, sizeof(pin_s)))
+	if (!ime_text(TXT(TX_PIN_DI_8_CIFRE_MOSTRATO_DALLA), true, 8, NULL, pin_s, sizeof(pin_s)))
 		return;
 	const dw_err pin_e = dw_regist_parse_pin(pin_s, &pin);
 	dw_psn_wipe(pin_s, sizeof(pin_s));
 	if (pin_e != DW_OK) {
-		toast(TOAST_WARN, "Il PIN deve avere 8 cifre");
+		toast(TOAST_WARN, TXT(TX_IL_PIN_DEVE_AVERE_8_CIFRE));
 		return;
 	}
 	/* abbinamento in un thread: l'interfaccia resta viva (qualche secondo) */
@@ -6358,7 +6447,7 @@ static void register_console(int idx, bool again)
 	dw_psn_wipe(nuova, sizeof(*nuova));
 	dw_strlcpy(R.ip, k.addr, sizeof(R.ip));
 	if (!account_load(R.account, sizeof(R.account))) { /* c'era un attimo fa: la scheda adesso non risponde */
-		toast(TOAST_WARN, "Registrazione non avviata");
+		toast(TOAST_WARN, TXT(TX_REGISTRAZIONE_NON_AVVIATA));
 		return;
 	}
 	R.pin = pin;
@@ -6370,7 +6459,7 @@ static void register_console(int idx, bool again)
 	if (th < 0 || sceKernelStartThread(th, 0, NULL) < 0) {
 		g_registering = false;
 		dw_psn_wipe(&R, sizeof(R));
-		toast(TOAST_WARN, "Registrazione non avviata");
+		toast(TOAST_WARN, TXT(TX_REGISTRAZIONE_NON_AVVIATA));
 		return;
 	}
 	regist_wait_t w = {k.name, dw_time_ms()};
@@ -6389,15 +6478,15 @@ static void register_console(int idx, bool again)
 		if (R.e == DW_ERR_PARSE || R.e == DW_ERR_CRYPTO) {
 			/* la console ha risposto, ma la risposta non si legge: quel PIN è consumato e le chiavi sono perse */
 			DW_LOGW("ui: registrazione: risposta della PS5 non letta, serve un PIN nuovo");
-			snprintf(msg, sizeof(msg), "Abbinamento non riuscito: riprova con un PIN nuovo");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_ABBINAMENTO_NON_RIUSCITO));
 		} else if (R.reason == DW_RP_REASON_REGIST_FAILED) {
-			snprintf(msg, sizeof(msg), "PIN errato o scaduto: riprova con il PIN nuovo");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_PIN_ERRATO_O_SCADUTO_RIPROVA));
 		} else if (R.reason == DW_RP_REASON_INVALID_PSN_ID) {
-			snprintf(msg, sizeof(msg), "ID account PSN non valido per questa PS5");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_ID_ACCOUNT_PSN_NON_VALIDO_PER));
 		} else if (R.reason) {
-			snprintf(msg, sizeof(msg), "Registrazione rifiutata: %s", dw_rp_reason_str(R.reason));
+			dwt_componi(msg, sizeof(msg), TXT(TX_REGISTRAZIONE_RIFIUTATA), (dwt_valori){.s = {motivo_testo(R.reason)}});
 		} else {
-			snprintf(msg, sizeof(msg), "La PS5 non risponde: è aperta Collega dispositivo?");
+			snprintf(msg, sizeof(msg), "%s", TXT(TX_LA_PS5_NON_RISPONDE_E_APERTA));
 		}
 		dw_psn_wipe(nuova, sizeof(*nuova)); /* può avere già una delle due chiavi */
 		toast(TOAST_WARN, msg);
@@ -6415,14 +6504,26 @@ static void register_console(int idx, bool again)
 		c->reg_unsaved = !saved;
 		if (nuova->nickname[0])
 			dw_strlcpy(c->name, nuova->nickname, sizeof(c->name));
+		/* sale al posto della prima da registrare, com'è dopo una riapertura */
+		int su = 0;
+		while (su < idx && C.c[su].registered)
+			su++;
+		if (su < idx) {
+			const console_t t = C.c[su];
+			C.c[su] = *c;
+			*c = t;
+			memcpy(sgr_posto(su), sgr_posto(idx), sizeof(*nuova));
+			dw_psn_wipe(sgr_posto(idx), sizeof(*nuova));
+			idx = su;
+		}
 	}
 	cons_unlock();
 	dw_psn_wipe(nuova, sizeof(*nuova));
 	char msg[128];
 	if (saved)
-		snprintf(msg, sizeof(msg), "%s registrata: {X} per giocare", k.name);
+		dwt_componi(msg, sizeof(msg), TXT(TX_REGISTRATA_PER_GIOCARE), (dwt_valori){.s = {k.name}});
 	else
-		snprintf(msg, sizeof(msg), "%s registrata ma NON salvata: libera spazio sulla memory card", k.name);
+		dwt_componi(msg, sizeof(msg), TXT(TX_REGISTRATA_MA_NON_SALVATA), (dwt_valori){.s = {k.name}});
 	toast_muto(saved ? TOAST_OK : TOAST_WARN, msg, false); /* nel registro il nome della PS5 passa da dw_log_nome */
 	DW_LOGI("ui: %s registrata%s", dw_log_nome(k.name),
 	        saved ? ": {X} per giocare" : " ma NON salvata: libera spazio sulla memory card");
@@ -6448,8 +6549,8 @@ static void overlay_search_wait(void *arg)
 	(void)arg;
 	static const char *dots[4] = {"", ".", "..", "..."};
 	char line[64];
-	snprintf(line, sizeof(line), "Cerco le PS5 sulla rete Wi-Fi%s", dots[(dw_time_ms() / 400) % 4]);
-	dialog4_t d = {"Aggiungi una PS5", line, NULL, "Un paio di secondi", NULL, NULL, NULL, false, NULL, false};
+	dwt_componi(line, sizeof(line), TXT(TX_CERCO_LE_PS5_SULLA_RETE_WI_FI), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
+	dialog4_t d = {TXT(TX_AGGIUNGI_UNA_PS5), line, NULL, TXT(TX_UN_PAIO_DI_SECONDI), NULL, NULL, NULL, false, NULL, false};
 	overlay_dialog4(&d);
 }
 
@@ -6479,7 +6580,7 @@ static void register_new(void)
 		}
 	cons_unlock();
 	if (count == 0) {
-		toast(TOAST_WARN, "Nessuna PS5 nuova trovata: accendila, sulla stessa rete Wi-Fi");
+		toast(TOAST_WARN, TXT(TX_NESSUNA_PS5_NUOVA_TROVATA));
 	} else if (count == 1) {
 		register_console(first, false);
 	} else {
@@ -6487,7 +6588,7 @@ static void register_new(void)
 		V.item[0] = first;
 		V.cat_pos = 0.0f;
 		V.item_pos = (float)first;
-		toast(TOAST_INFO, "Scegli la PS5 da registrare e premi {X}");
+		toast(TOAST_INFO, TXT(TX_SCEGLI_LA_PS5_DA_REGISTRARE_E));
 	}
 }
 
@@ -6549,7 +6650,7 @@ static int system_settings_open(const char *uri)
 	int r = sceAppMgrLaunchAppByUri(0xFFFFF, uri);
 	DW_LOGI("ui: impostazioni di sistema (%s): 0x%08x", uri, (unsigned)r);
 	if (r < 0) {
-		toast(TOAST_WARN, "Impostazioni di sistema non disponibili");
+		toast(TOAST_WARN, TXT(TX_IMPOSTAZIONI_DI_SISTEMA_NON));
 		g_settings_open = false;
 		power_menu_lock(true, false);
 		sceIoRemove(DATA_DIR "/settings.open");
@@ -6591,7 +6692,7 @@ static void activate(const item_t *it)
 		settings_save();
 		DW_LOGI("ui: microfono %s", S.mic ? "acceso" : "spento");
 		toast(S.mic ? TOAST_OK : TOAST_INFO,
-		      S.mic ? "Microfono acceso: ti sentono nella chat della PS5" : "Microfono spento: la PS5 non ti sente");
+		      S.mic ? TXT(TX_MICROFONO_ACCESO_TI_SENTONO) : TXT(TX_MICROFONO_SPENTO_LA_PS5_NON_TI));
 		break;
 	case ACT_ANIMATED:
 		S.animated = !S.animated;
@@ -6605,7 +6706,7 @@ static void activate(const item_t *it)
 	case ACT_QUALITY: /* X: Risparmio -> Bilanciata -> Alta -> Ultra -> Risparmio */
 		S.quality = (S.quality + 1) % Q_COUNT;
 		settings_save();
-		DW_LOGI("ui: qualità video %s (%d kbit/s)", k_quality[S.quality].name, k_quality[S.quality].kbps);
+		DW_LOGI("ui: qualità video %s (%d kbit/s)", TXT_IT(k_quality[S.quality].name), k_quality[S.quality].kbps);
 		break;
 	case ACT_BRIGHT:
 		brightness_dialog();
@@ -6618,7 +6719,12 @@ static void activate(const item_t *it)
 		g_th = &THEMES[S.theme];
 		uig_set_theme(&g_th->bg);
 		settings_save();
-		DW_LOGI("ui: tema %s", g_th->name);
+		DW_LOGI("ui: tema %s", TXT_IT(g_th->name));
+		break;
+	case ACT_LINGUA: /* X: Automatica -> Italiano -> English -> Automatica, subito e salvata */
+		S.lingua = (S.lingua + 1) % DWT_SCELTE;
+		settings_save();
+		lingua_cambia();
 		break;
 	case ACT_ZONES:
 		zone_editor();
@@ -6637,13 +6743,13 @@ static void activate(const item_t *it)
 		DW_LOGI("ui: suoni dei menu %s", S.sounds ? "sì" : "no");
 		break;
 	case ACT_POWEROFF: {
-		dialog4_t d = {"Spegnere la PSVITA?", "La PSVITA si spegne del tutto.", NULL, NULL, "Spegni", "Annulla", NULL, false, NULL, false};
+		dialog4_t d = {TXT(TX_SPEGNERE_LA_PSVITA), TXT(TX_LA_PSVITA_SI_SPEGNE_DEL_TUTTO), NULL, NULL, TXT(TX_SPEGNI), TXT(TX_ANNULLA), NULL, false, NULL, false};
 		if (confirm(&d))
 			do_poweroff();
 		break;
 	}
 	case ACT_REBOOT: {
-		dialog4_t d = {"Riavviare la PSVITA?", "La PSVITA si spegne e si riaccende.", NULL, NULL, "Riavvia", "Annulla", NULL, false, NULL, false};
+		dialog4_t d = {TXT(TX_RIAVVIARE_LA_PSVITA), TXT(TX_LA_PSVITA_SI_SPEGNE_E_SI), NULL, NULL, TXT(TX_RIAVVIA), TXT(TX_ANNULLA), NULL, false, NULL, false};
 		if (confirm(&d))
 			do_reboot();
 		break;
@@ -6670,7 +6776,7 @@ static void activate(const item_t *it)
 			g_quit = true;
 		} else if (taps >= 12) {
 			char t[64];
-			snprintf(t, sizeof(t), "Ancora %u", 20 - taps);
+			dwt_componi(t, sizeof(t), TXT(TX_ANCORA), (dwt_valori){.n = {(int)(20 - taps)}});
 			toast(TOAST_INFO, t);
 		}
 		break;
@@ -6703,6 +6809,49 @@ static void activate(const item_t *it)
 }
 
 #if DW_STRUMENTI
+/* Prova dal PC "larghezze": quanti pixel occupa ogni lettera da U+0020 a U+00FF, e U+2026, nei font di sistema dell'interfaccia.
+ * I numeri vanno in core/tests/testi_larghezze.h. */
+static void larghezze_log(void)
+{
+	static const struct {
+		int font;
+		const char *nome;
+	} F[] = {{UIG_F_SUB, "16"}, {UIG_F_SMALL, "17"}, {UIG_F_STATUS, "21"}, {UIG_F_TITLE, "25"}, {UIG_F_TITLE_B, "25B"}};
+	for (size_t i = 0; i < sizeof(F) / sizeof(F[0]); i++) {
+		for (int da = 32; da <= 256; da += 32) {
+			char riga[256];
+			int n = 0;
+			for (int c = da; c < da + 32 && c <= 256; c++) {
+				const unsigned u = c == 256 ? 0x2026u : (unsigned)c;
+				const char t[4] = {(char)(u < 0x80 ? u : u < 0x800 ? 0xC0 | u >> 6 : 0xE0 | u >> 12),
+				                   (char)(u < 0x80 ? 0 : u < 0x800 ? 0x80 | (u & 63) : 0x80 | (u >> 6 & 63)),
+				                   (char)(u < 0x800 ? 0 : 0x80 | (u & 63)), 0};
+				n += snprintf(riga + n, sizeof(riga) - (size_t)n, " %d", uig_text_width(uig_font(F[i].font), t));
+			}
+			DW_LOGI("larghezze %s %d:%s", F[i].nome, da, riga);
+		}
+	}
+}
+
+/* Prova dal PC "guastofinto N [MINUTI]": la finestra di una connessione via Internet non riuscita, con lo stato N */
+static void guasto_finto(const char *arg)
+{
+	dws_state *s = (dws_state *)calloc(1, sizeof(*s));
+	if (!s)
+		return;
+	int n = 0, minuti = 10;
+	sscanf(arg, "%d %d", &n, &minuti);
+	s->psn.status = (dw_psnc_status)n;
+	s->psn.retry_min_s = minuti * 60;
+	if (n == 100) { /* il codice di accesso dell'utente PS5 */
+		s->psn.status = DW_PSNC_SESSION;
+		s->psn.ctrl_ok = true;
+		s->psn.err = DW_ERR_UNSUPPORTED;
+	}
+	psn_fail_message(s);
+	free(s);
+}
+
 /* Prova dal PC "psnfake [SECONDI]": la finestra di avanzamento via Internet con le fasi
  * finte (niente rete né PS5), O o "back" annullano, "shot NOME" cattura; alla fine la
  * schermata "Chiudo il collegamento" per un secondo. */
@@ -6832,12 +6981,12 @@ static void ota_messaggio(bool avviso, const char *testo)
 
 static bool ota_finestra(bool illeggibile)
 {
-	const dialog4_t d = {ott_testo(OTT_IT, illeggibile ? OTT_T_N_TITOLO : OTT_T_G_TITOLO),
-	                     ott_testo(OTT_IT, illeggibile ? OTT_T_N_1 : OTT_T_G_1),
-	                     ott_testo(OTT_IT, illeggibile ? OTT_T_N_2 : OTT_T_G_2),
+	const dialog4_t d = {ott_testo(lng_lingua(), illeggibile ? OTT_T_N_TITOLO : OTT_T_G_TITOLO),
+	                     ott_testo(lng_lingua(), illeggibile ? OTT_T_N_1 : OTT_T_G_1),
+	                     ott_testo(lng_lingua(), illeggibile ? OTT_T_N_2 : OTT_T_G_2),
 	                     NULL,
-	                     ott_testo(OTT_IT, illeggibile ? OTT_T_TOGLI : OTT_T_APRI),
-	                     ott_testo(OTT_IT, OTT_T_PIU_TARDI),
+	                     ott_testo(lng_lingua(), illeggibile ? OTT_T_TOGLI : OTT_T_APRI),
+	                     ott_testo(lng_lingua(), OTT_T_PIU_TARDI),
 	                     NULL,
 	                     false,
 	                     NULL,
@@ -6851,17 +7000,17 @@ static bool ota_finestra(bool illeggibile)
 static const char *ota_occupato(bool installazione)
 {
 	if (g_streaming)
-		return ott_testo(OTT_IT, OTT_T_OCC_PARTITA);
+		return ott_testo(lng_lingua(), OTT_T_OCC_PARTITA);
 	if (g_registering)
-		return ott_testo(OTT_IT, OTT_T_OCC_REGISTRA);
+		return ott_testo(lng_lingua(), OTT_T_OCC_REGISTRA);
 	if (dwp_refresh_busy() || dwp_login_busy())
-		return ott_testo(OTT_IT, OTT_T_OCC_PSN);
+		return ott_testo(lng_lingua(), OTT_T_OCC_PSN);
 	if (dwota_busy())
-		return ott_testo(OTT_IT, OTT_T_OCC_PROVA);
+		return ott_testo(lng_lingua(), OTT_T_OCC_PROVA);
 	if (dwo_rete_occupata()) /* riserva: con la pagina Aggiornamenti aperta non c'è mai un lavoro in corso */
-		return ott_testo(OTT_IT, OTT_T_OCCUPATO_1);
+		return ott_testo(lng_lingua(), OTT_T_OCCUPATO_1);
 	if (installazione && (!g_boot_ok_done || sceIoGetstat(BOOT_FAIL, &(SceIoStat){0}) >= 0))
-		return ott_testo(OTT_IT, OTT_T_OCC_POCO);
+		return ott_testo(lng_lingua(), OTT_T_OCC_POCO);
 	return NULL;
 }
 
@@ -6916,7 +7065,7 @@ typedef struct {
 static void attesa_inizia(attesa_t *a, int titolo, const char *versione)
 {
 	memset(a, 0, sizeof(*a));
-	ott_componi(a->titolo, sizeof(a->titolo), OTT_IT, titolo, versione, NULL, 0, 0);
+	ott_componi(a->titolo, sizeof(a->titolo), lng_lingua(), titolo, versione, NULL, 0, 0);
 	a->pulsante = true;
 	a->t0 = dw_time_ms();
 	a->prev = ~0u; /* il tasto appena premuto non conta, né il dito */
@@ -6944,7 +7093,7 @@ static void overlay_attesa(void *arg)
 		draw_dialog(a->titolo, a->riga, NULL);
 	}
 	if (a->pulsante)
-		draw_button_a(CDLG_BX, attesa_by(a), CDLG_BW, CDLG_BH, UIG_ICON_BTN_CIRCLE, ott_testo(OTT_IT, OTT_T_ANNULLA),
+		draw_button_a(CDLG_BX, attesa_by(a), CDLG_BW, CDLG_BH, UIG_ICON_BTN_CIRCLE, ott_testo(lng_lingua(), OTT_T_ANNULLA),
 		              a->premuto, a->spento ? BTN_SPENTO : 255);
 }
 
@@ -7009,7 +7158,7 @@ static void attesa_ferma(int titolo, const char *versione)
 	attesa_t a;
 	attesa_inizia(&a, titolo, versione);
 	a.pulsante = false;
-	ott_componi(a.riga, sizeof(a.riga), OTT_IT, OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
+	ott_componi(a.riga, sizeof(a.riga), lng_lingua(), OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
 	for (int i = 0; i < 2; i++)
 		frame(overlay_attesa, &a);
 }
@@ -7024,11 +7173,11 @@ static int finestra_delicata(bool dwps, bool dwboot, unsigned attesa_s)
 	ott_paragrafo p[OTT_DELICATA_MAX];
 	testo_t t;
 	memset(&t, 0, sizeof(t));
-	t.titolo = ott_testo(OTT_IT, OTT_T_DEL_TITOLO);
+	t.titolo = ott_testo(lng_lingua(), OTT_T_DEL_TITOLO);
 	t.p = p;
-	t.n = ott_delicata(p, OTT_IT, dwps, dwboot);
-	t.x = ott_testo(OTT_IT, OTT_T_DEL_CAPITO);
-	t.o = ott_testo(OTT_IT, OTT_T_DEL_TARDI);
+	t.n = ott_delicata(p, lng_lingua(), dwps, dwboot);
+	t.x = ott_testo(lng_lingua(), OTT_T_DEL_CAPITO);
+	t.o = ott_testo(lng_lingua(), OTT_T_DEL_TARDI);
 	return finestra_testo(&t, attesa_s);
 }
 
@@ -7115,7 +7264,7 @@ static void pg_rete_via(void)
 			sceKernelDelayThread(5000);
 			continue;
 		}
-		ott_attesa(a.riga, sizeof(a.riga), OTT_IT, OTT_T_ASPETTA, (unsigned)(dw_time_ms() / 400));
+		ott_attesa(a.riga, sizeof(a.riga), lng_lingua(), OTT_T_ASPETTA, (unsigned)(dw_time_ms() / 400));
 		attesa_giro(&a);
 	}
 	PG.spegni = a.spegni;
@@ -7132,20 +7281,20 @@ static void rete_righe(attesa_t *a, const dwo_rete_avanti *s, bool partito)
 		a->pieno = s->barra;
 		a->riga[0] = '\0';
 		if (s->n_file)
-			ott_download(a->riga, sizeof(a->riga), OTT_IT, s->byte, s->byte_tutti, (int)(s->file ? s->file : 1), (int)s->n_file);
+			ott_download(a->riga, sizeof(a->riga), lng_lingua(), s->byte, s->byte_tutti, (int)(s->file ? s->file : 1), (int)s->n_file);
 	}
 	if (a->annulla)
-		ott_attesa(riga, cap, OTT_IT, OTT_T_ANNULLO, passo);
+		ott_attesa(riga, cap, lng_lingua(), OTT_T_ANNULLO, passo);
 	else if (!a->barra)
-		ott_attesa(riga, cap, OTT_IT, OTT_T_CERCO, passo);
+		ott_attesa(riga, cap, lng_lingua(), OTT_T_CERCO, passo);
 	else if (!partito)
-		ott_attesa(riga, cap, OTT_IT, OTT_T_ASPETTA, passo);
+		ott_attesa(riga, cap, lng_lingua(), OTT_T_ASPETTA, passo);
 	else if (s->fase == DWO_RETE_F_CONTROLLO)
-		ott_attesa(riga, cap, OTT_IT, OTT_T_SCARICO_CONTROLLO, passo);
+		ott_attesa(riga, cap, lng_lingua(), OTT_T_SCARICO_CONTROLLO, passo);
 	else if (s->fase == DWO_RETE_F_RIPROVO)
-		ott_componi(riga, cap, OTT_IT, OTT_T_SCARICO_RIPROVO, NULL, NULL, (int)s->riprova, (int)DWO_RETE_RIPROVE);
+		ott_componi(riga, cap, lng_lingua(), OTT_T_SCARICO_RIPROVO, NULL, NULL, (int)s->riprova, (int)DWO_RETE_RIPROVE);
 	else
-		ott_tempo(riga, cap, OTT_IT, s->secondi);
+		ott_tempo(riga, cap, lng_lingua(), s->secondi);
 }
 
 typedef enum {
@@ -7221,7 +7370,7 @@ static pg_passo pg_stato(void)
 	dwo_precedente(PG.precedente, sizeof(PG.precedente), &PG.riavvio, &PG.perde);
 	if (s.pallino)
 		pg_vista(&r, s.serie);
-	ott_schermata(&f, OTT_IT, &s, DW_VERSIONE, PG.precedente);
+	ott_schermata(&f, lng_lingua(), &s, DW_VERSIONE, PG.precedente);
 	const int c = finestra_ott(&f);
 	if (c == 3)
 		return PG_TORNA;
@@ -7260,7 +7409,7 @@ static pg_passo pg_cerca(void)
 		memset(&s, 0, sizeof(s));
 		s.schermata = DW_OTA_SC_SENZA_CANALE;
 		s.x = DW_OTA_P_HO_CAPITO;
-		ott_schermata(&f, OTT_IT, &s, DW_VERSIONE, "");
+		ott_schermata(&f, lng_lingua(), &s, DW_VERSIONE, "");
 		finestra_ott(&f);
 		return PG_CHIUDI;
 	}
@@ -7297,25 +7446,30 @@ static pg_passo pg_cerca(void)
 /* S4, la finestra: 1 = scarica */
 static int finestra_novita(const dwo_rete_esito *e)
 {
-	ott_paragrafo p[DW_OTA_NOTE_MAX + 2];
+	ott_paragrafo p[DW_OTA_NOTE_MAX + 3];
 	testo_t t;
 	ott_finestra f;
 	memset(&t, 0, sizeof(t));
 	memset(p, 0, sizeof(p));
 	t.p = p;
-	for (size_t i = 0; i < e->m->n_nota_it && i < DW_OTA_NOTE_MAX; i++)
-		p[t.n++].testo = e->m->nota_it[i];
+	/* in inglese le note inglesi; se mancano quelle italiane, e una riga lo dice */
+	const bool inglesi = lng_lingua() != DWT_IT && e->m->n_nota_en > 0;
+	const size_t n_note = inglesi ? e->m->n_nota_en : e->m->n_nota_it;
+	if (lng_lingua() != DWT_IT && !inglesi && n_note > 0)
+		p[t.n++].testo = TXT(TX_NOVITA_SCRITTE_SOLO_IN_ITALIANO);
+	for (size_t i = 0; i < n_note && i < DW_OTA_NOTE_MAX; i++)
+		p[t.n++].testo = inglesi ? e->m->nota_en[i] : e->m->nota_it[i];
 	if (t.n == 0)
-		p[t.n++].testo = ott_testo(OTT_IT, OTT_T_NOVITA_VUOTE);
+		p[t.n++].testo = ott_testo(lng_lingua(), OTT_T_NOVITA_VUOTE);
 	const int note = t.n;
 	if (e->ritirata)
-		p[t.n++].testo = ott_testo(OTT_IT, OTT_T_NOVITA_RITIRATA);
+		p[t.n++].testo = ott_testo(lng_lingua(), OTT_T_NOVITA_RITIRATA);
 	if (e->plugin)
-		p[t.n++].testo = ott_testo(OTT_IT, OTT_T_NOVITA_DELICATA);
+		p[t.n++].testo = ott_testo(lng_lingua(), OTT_T_NOVITA_DELICATA);
 	t.avvisi = t.n - note;
 	if (t.avvisi)
 		p[note].stacco = true;
-	ott_novita(&f, OTT_IT, e->versione, DW_VERSIONE, e->byte, e->a_meta);
+	ott_novita(&f, lng_lingua(), e->versione, DW_VERSIONE, e->byte, e->a_meta);
 	t.titolo = f.titolo;
 	t.riga = f.riga1;
 	t.x = f.x;
@@ -7347,7 +7501,7 @@ static pg_passo pg_scarica(void)
 	if (e.fine == DWO_RETE_FATTO)
 		return PG_STATO; /* "La X.Y è pronta da installare" */
 	if (annullata || e.fine == DWO_RETE_FERMATO) {
-		toast_centro(TOAST_INFO, ott_testo(OTT_IT, OTT_T_MSG_ANNULLATO));
+		toast_centro(TOAST_INFO, ott_testo(lng_lingua(), OTT_T_MSG_ANNULLATO));
 		return PG_CHIUDI;
 	}
 	return pg_avviso(dwo_rete_avviso(&e), 0, 0);
@@ -7357,7 +7511,7 @@ static pg_passo pg_scarica(void)
 static pg_passo pg_messaggio(void)
 {
 	ott_finestra f;
-	if (!ott_avviso(&f, OTT_IT, PG.avviso, DW_VERSIONE, PG.servono, PG.liberi))
+	if (!ott_avviso(&f, lng_lingua(), PG.avviso, DW_VERSIONE, PG.servono, PG.liberi))
 		return PG_CHIUDI;
 	const bool si = finestra_ott(&f) == 1;
 	switch (PG.avviso) {
@@ -7387,7 +7541,7 @@ static bool pg_libero(bool installazione, int titolo, const char *versione, pg_p
 			*no = pg_avviso(DW_OTA_AV_OCCUPATO, 0, 0);
 			return false;
 		}
-		ott_attesa(a.riga, sizeof(a.riga), OTT_IT, OTT_T_ASPETTA, (unsigned)(dw_time_ms() / 400));
+		ott_attesa(a.riga, sizeof(a.riga), lng_lingua(), OTT_T_ASPETTA, (unsigned)(dw_time_ms() / 400));
 		attesa_giro(&a);
 		if (a.annulla || V.lock || standby_since(suspend0, resume0)) {
 			PG.spegni = a.spegni;
@@ -7415,7 +7569,7 @@ static pg_passo pg_torna(void)
 {
 	ott_finestra f;
 	pg_passo no;
-	ott_ritorno(&f, OTT_IT, PG.precedente, PG.riavvio, PG.perde);
+	ott_ritorno(&f, lng_lingua(), PG.precedente, PG.riavvio, PG.perde);
 	if (finestra_ott(&f) != 1)
 		return PG_CHIUDI;
 	if (!pg_libero(false, OTT_T_TORNO, PG.precedente, &no))
@@ -7521,7 +7675,7 @@ static void ota_auto_annuncia(bool appena_sbloccato)
 	    dwo_messaggio_in_arrivo())
 		return;
 	char t[128];
-	ott_componi(t, sizeof(t), OTT_IT, AU.ritirata ? OTT_T_MSG_RITIRATA : OTT_T_MSG_DISPONIBILE,
+	ott_componi(t, sizeof(t), lng_lingua(), AU.ritirata ? OTT_T_MSG_RITIRATA : OTT_T_MSG_DISPONIBILE,
 	            AU.ritirata ? DW_VERSIONE : VO.ricorda.versione, NULL, 0, 0);
 	AU.detta = VO.serie;
 	dw_ota_ricorda r;
@@ -7581,14 +7735,14 @@ static void ota_auto_passo(bool appena_sbloccato)
 static void ps_riprova(void)
 {
 	ott_finestra f;
-	ott_tasto_ps(&f, OTT_IT);
+	ott_tasto_ps(&f, lng_lingua());
 	if (finestra_ott(&f) != 1)
 		return;
 	DW_LOGI("tasto PS: si riprova il plugin dwps, chiesto dall'utente");
 	sceIoRemove(DWPS_PENDING);
 	g_ps_plugin_blocked = false;
 	ps_plugin_load(); /* se il segno non si è tolto lo salta ancora, e la voce resta */
-	toast(g_ps_plugin ? TOAST_OK : TOAST_WARN, ott_testo(OTT_IT, g_ps_plugin ? OTT_T_PS_BENE : OTT_T_PS_MALE));
+	toast(g_ps_plugin ? TOAST_OK : TOAST_WARN, ott_testo(lng_lingua(), g_ps_plugin ? OTT_T_PS_BENE : OTT_T_PS_MALE));
 }
 
 /* ---- Dreamware > Blocco della PSVITA (plugins/dwboot/dwboot_blocco.h): quello di Sony lo toglie dwboot a ogni accensione, senza
@@ -7606,14 +7760,14 @@ static void blocco_menu(void)
 {
 	ott_finestra f;
 	if (!g_blocco_aspetta) {
-		ott_blocco(&f, OTT_IT, OTT_BL_RIPROVA);
+		ott_blocco(&f, lng_lingua(), OTT_BL_RIPROVA);
 		if (finestra_ott(&f) != 1)
 			return;
 		DW_LOGI("ui: blocco della PSVITA: si riprova, chiesto dall'utente");
 		sceIoRemove(DW_BLOCCO_PROVE);
 		blocco_leggi();
 	}
-	ott_blocco(&f, OTT_IT, OTT_BL_FATTO);
+	ott_blocco(&f, lng_lingua(), OTT_BL_FATTO);
 	if (finestra_ott(&f) == 1)
 		do_reboot();
 }
@@ -7624,22 +7778,25 @@ static void blocco_menu(void)
 static void dati_togli(bool ps5, sgr_esito esito)
 {
 	ott_finestra f;
-	sgt_finestra(&f, OTT_IT, SGT_F_TOGLI);
+	sgt_finestra(&f, lng_lingua(), SGT_F_TOGLI);
 	if (finestra_ott(&f) != 1)
 		return;
 	bool ok = true;
 	if (ps5) {
+		int restano = 0;
 		for (int i = 0; i < SD.n_rotte; i++)
-			ok = (sgr_togli_se(DW_SIG_REGISTRAZIONE, SD.rotte[i], SGR_ROVINATO) ||
-			      sgr_togli_se(DW_SIG_REGISTRAZIONE, SD.rotte[i], SGR_CHIAVE_PERSA)) && ok;
-		SD.n_rotte = 0;
+			if (!sgr_togli_se(DW_SIG_REGISTRAZIONE, SD.rotte[i], SGR_ROVINATO) &&
+			    !sgr_togli_se(DW_SIG_REGISTRAZIONE, SD.rotte[i], SGR_CHIAVE_PERSA))
+				memmove(SD.rotte[restano++], SD.rotte[i], sizeof(SD.rotte[i]));
+		SD.n_rotte = restano;
+		ok = restano == 0;
 	} else if (esito == SGR_MANCA) {
 		ok = sgr_togli_altri();
 	} else {
 		ok = sgr_togli_se(DW_SIG_TOKEN, NULL, esito);
 		dwp_rileggi();
 	}
-	toast(ok ? TOAST_OK : TOAST_WARN, SGT_TESTI[ok ? SGT_TOLTI : SGT_NON_TOLTI][OTT_IT]);
+	toast(ok ? TOAST_OK : TOAST_WARN, SGT_TESTI[ok ? SGT_TOLTI : SGT_NON_TOLTI][lng_lingua()]);
 }
 
 /* Una volta per apertura, fuori dalla schermata di blocco: una finestra per ogni cosa che non si è aperta. Torna alla prossima
@@ -7655,17 +7812,17 @@ static bool dati_finestre(bool appena_sbloccato)
 	const int ps5 = sgt_per_ps5(SD.ps5);
 	const int psn = dwp_get_state() == DWP_CHIUSO ? sgt_per_psn(dwp_perche()) : -1;
 	if (ps5 >= 0) {
-		sgt_finestra(&f, OTT_IT, ps5);
+		sgt_finestra(&f, lng_lingua(), ps5);
 		if (finestra_ott(&f) == 3)
 			dati_togli(true, SGR_OK);
 	}
 	if (SD.altri) {
-		sgt_finestra(&f, OTT_IT, SGT_F_ALTRA_PSVITA);
+		sgt_finestra(&f, lng_lingua(), SGT_F_ALTRA_PSVITA);
 		if (finestra_ott(&f) == 3)
 			dati_togli(false, SGR_MANCA);
 	}
 	if (psn >= 0 && psn != ps5) { /* "versione più nuova" una volta sola */
-		sgt_finestra(&f, OTT_IT, psn);
+		sgt_finestra(&f, lng_lingua(), psn);
 		const int c = finestra_ott(&f);
 		if (c == 1 && f.o[0])
 			psn_login_flow();
@@ -7680,7 +7837,7 @@ static bool dati_finestre(bool appena_sbloccato)
 static void dati_cancella(void)
 {
 	ott_finestra f;
-	sgt_finestra(&f, OTT_IT, SGT_F_CANCELLA);
+	sgt_finestra(&f, lng_lingua(), SGT_F_CANCELLA);
 	if (finestra_ott(&f) != 1)
 		return;
 	DW_LOGI("ui: cancella i miei dati, chiesto dall'utente");
@@ -7688,7 +7845,7 @@ static void dati_cancella(void)
 	dwo_rete_ferma();
 	while ((dwp_refresh_busy() || dwp_login_busy() || dwo_rete_occupata()) && !g_quit) {
 		wait_lock_input();
-		frame(overlay_login_wait, (void *)SGT_TESTI[SGT_CANCELLO][OTT_IT]);
+		frame(overlay_login_wait, (void *)SGT_TESTI[SGT_CANCELLO][lng_lingua()]);
 	}
 	cons_lock(); /* prima la memoria: una registrazione non salvata non deve tornare */
 	for (int i = 0; i < C.n; i++)
@@ -7698,7 +7855,7 @@ static void dati_cancella(void)
 	sceIoRemove(GAME_LOG_FILE);
 	g_account_set = false;
 	dwp_rileggi();
-	sgt_finestra(&f, OTT_IT, ok ? SGT_F_CANCELLATI : SGT_F_NON_TUTTI);
+	sgt_finestra(&f, lng_lingua(), ok ? SGT_F_CANCELLATI : SGT_F_NON_TUTTI);
 	finestra_ott(&f);
 	do_reboot(); /* anche se la finestra l'ha chiusa uno standby: in memoria non deve restare niente */
 }
@@ -7715,7 +7872,7 @@ static void apertura_automatica(void)
 	const bool cera = g_apertura == AVV_DA_RIAVVIARE;
 	if (g_apertura == AVV_DA_ATTIVARE) {
 		const unsigned s0 = g_suspend_n, r0 = g_resume_n;
-		ott_apertura(&f, OTT_IT, OTT_AP_CHIEDE, AVV_OK);
+		ott_apertura(&f, lng_lingua(), OTT_AP_CHIEDE, AVV_OK);
 		const int c = finestra_ott(&f);
 		if (c != 1 && (g_quit || V.lock || standby_since(s0, r0) || power_hold_pending()))
 			return; /* chiusa da uno standby o dal tasto di accensione: non è una risposta */
@@ -7739,7 +7896,7 @@ static void apertura_automatica(void)
 		if (!marker_write(AUTOBOOT_ON, "1"))
 			DW_LOGW("ui: apertura automatica: autoboot.on non scritto: Dreamware si apre da solo dalla seconda accensione");
 	}
-	ott_apertura(&f, OTT_IT, e != AVV_OK ? OTT_AP_NO : cera ? OTT_AP_CERA : OTT_AP_FATTA, e);
+	ott_apertura(&f, lng_lingua(), e != AVV_OK ? OTT_AP_NO : cera ? OTT_AP_CERA : OTT_AP_FATTA, e);
 	if (finestra_ott(&f) == 1 && e == AVV_OK)
 		do_reboot();
 }
@@ -7749,7 +7906,7 @@ static void apertura_automatica(void)
 static bool apertura_proponi(bool appena_sbloccato)
 {
 	static bool aggiornamento; /* ce n'è uno aperto: se ne riparla alla prossima apertura */
-	if (g_apertura != AVV_DA_ATTIVARE || S.avvio_chiesto || aggiornamento || dw_time_us() - V.t0 < 1000000 || lock_up() ||
+	if (g_apertura != AVV_DA_ATTIVARE || S.avvio_chiesto || aggiornamento || iup_in_volo() || dw_time_us() - V.t0 < 1000000 || lock_up() ||
 	    appena_sbloccato || PG.dopo != PG_CHIUDI || T.cur.text[0] || T.dopo.text[0] || g_riattivato || dwo_messaggio_in_arrivo())
 		return false;
 	aggiornamento = !dwo_scarico_libero(); /* legge la scheda: solo quando è il momento */
@@ -7783,7 +7940,7 @@ static bool update_prepara(bool appena_sbloccato)
 		attesa_t a;
 		attesa_inizia(&a, OTT_T_UP_PREPARO, NULL);
 		a.pulsante = false;
-		ott_componi(a.riga, sizeof(a.riga), OTT_IT, OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
+		ott_componi(a.riga, sizeof(a.riga), lng_lingua(), OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
 		menu_ps_lock(true); /* come VitaShell: non si esce mentre il sistema installa */
 		uig_mem_log("prima di Dreamware Update");
 		esito = iup_installa(update_giro, &a);
@@ -7795,7 +7952,7 @@ static bool update_prepara(bool appena_sbloccato)
 		return true;
 	}
 	ott_finestra f;
-	ott_update(&f, OTT_IT, esito);
+	ott_update(&f, lng_lingua(), esito);
 	esito = IUP_OK;
 	finestra_ott(&f);
 	return true;
@@ -7896,7 +8053,7 @@ static int finto_stato(int k, const finto_dati *o)
 	if (k == DW_OTA_SC_NON_FINITO || k == DW_OTA_SC_ILLEGGIBILE)
 		return ota_finestra(k == DW_OTA_SC_ILLEGGIBILE) ? 1 : 2;
 	const dw_ota_scelta e = finto_scelta(k, o);
-	ott_schermata(&f, OTT_IT, &e, o->installata, o->solo ? "" : o->precedente); /* come pg_stato */
+	ott_schermata(&f, lng_lingua(), &e, o->installata, o->solo ? "" : o->precedente); /* come pg_stato */
 	return finestra_ott(&f);
 }
 
@@ -7904,7 +8061,7 @@ static int finto_stato(int k, const finto_dati *o)
 static int finto_avviso(int k, const finto_dati *o)
 {
 	ott_finestra f;
-	ott_avviso(&f, OTT_IT, (dw_ota_avviso)k, o->installata, (o->lungo ? 9999ull : 90ull) * OTT_MB,
+	ott_avviso(&f, lng_lingua(), (dw_ota_avviso)k, o->installata, (o->lungo ? 9999ull : 90ull) * OTT_MB,
 	           (o->lungo ? 9998ull : 12ull) * OTT_MB);
 	return finestra_ott(&f);
 }
@@ -7980,7 +8137,7 @@ static int finto_voce(int k, const finto_dati *o)
 	                               o);
 	if (k == FINTO_SENZA) /* pronto.txt letto all'avvio, il nome della versione ancora no */
 		e.versione[0] = '\0';
-	ott_sottotitolo(VO.sotto, sizeof(VO.sotto), OTT_IT, &e, o->installata);
+	ott_sottotitolo(VO.sotto, sizeof(VO.sotto), lng_lingua(), &e, o->installata);
 	VO.pallino = e.pallino;
 	if (k == FINTO_AUTO_SI || k == FINTO_AUTO_NO)
 		S.ota_auto = k == FINTO_AUTO_SI; /* settings.txt non si tocca */
@@ -8017,15 +8174,15 @@ static int finto_messaggio(int k, const finto_dati *o)
 	g_toast_fermo = 1000; /* del tutto in vista finché non si risponde */
 	if (k < FINTO_DISPONIBILE) {
 		const char *v = k == DW_OI_M_AGGIORNATO ? o->nuova : k == DW_OI_M_RIMASTO ? o->installata : o->precedente;
-		const bool avviso = ott_messaggio(t, sizeof(t), OTT_IT, (dw_oi_messaggio)k, v);
+		const bool avviso = ott_messaggio(t, sizeof(t), lng_lingua(), (dw_oi_messaggio)k, v);
 		ota_messaggio(avviso, t);
 	} else if (k <= FINTO_ANNULLATO) {
-		ott_componi(t, sizeof(t), OTT_IT,
+		ott_componi(t, sizeof(t), lng_lingua(),
 		            k == FINTO_DISPONIBILE ? OTT_T_MSG_DISPONIBILE : k == FINTO_RITIRATA ? OTT_T_MSG_RITIRATA : OTT_T_MSG_ANNULLATO,
 		            k == FINTO_DISPONIBILE ? o->nuova : o->installata, NULL, 0, 0);
 		toast_centro(k == FINTO_RITIRATA ? TOAST_WARN : TOAST_INFO, t);
 	} else {
-		toast(k == FINTO_PS_BENE ? TOAST_OK : TOAST_WARN, ott_testo(OTT_IT, k == FINTO_PS_BENE ? OTT_T_PS_BENE : OTT_T_PS_MALE));
+		toast(k == FINTO_PS_BENE ? TOAST_OK : TOAST_WARN, ott_testo(lng_lingua(), k == FINTO_PS_BENE ? OTT_T_PS_BENE : OTT_T_PS_MALE));
 	}
 	const int r = finto_menu(V.cat, ACT_NONE, true);
 	g_toast_fermo = fermo0;
@@ -8082,9 +8239,9 @@ static int finto_attesa(int k, const finto_dati *o)
 	finto_avanti(&s, k, o);
 	while (!g_quit && !a.risposta && !a.spegni && a.annulla == annullata && !lock_up()) {
 		if (!a.pulsante)
-			ott_componi(a.riga, sizeof(a.riga), OTT_IT, OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
+			ott_componi(a.riga, sizeof(a.riga), lng_lingua(), OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
 		else if (k == FINTO_RICERCA_FERMA || k == FINTO_PREPARO_ASPETTA || k == FINTO_TORNO_ASPETTA)
-			ott_attesa(a.riga, sizeof(a.riga), OTT_IT, OTT_T_ASPETTA, (unsigned)(dw_time_ms() / 400));
+			ott_attesa(a.riga, sizeof(a.riga), lng_lingua(), OTT_T_ASPETTA, (unsigned)(dw_time_ms() / 400));
 		else
 			rete_righe(&a, &s, k != FINTO_SCARICO_ASPETTA);
 		attesa_giro(&a);
@@ -8104,6 +8261,9 @@ static int finto_novita(int k, const finto_dati *o)
 	static const char *const NOTE[] = {"Tasto PS più reattivo.", "Nuova barra del download negli aggiornamenti.",
 	                                   "Il microfono non si spegne più dopo una pausa lunga: prima bisognava riaprire la partita "
 	                                   "per farsi sentire di nuovo."};
+	static const char *const NOTE_EN[] = {"Faster PS button.", "New download bar for updates.",
+	                                      "The microphone no longer turns off after a long pause: before, you had to start the session "
+	                                      "again to be heard."};
 	static const char LUNGA[] = "Corretto un errore che in certe partite faceva sparire il suono per qualche secondo: ora "
 	                            "continua anche quando il Wi-Fi è debole, e se manca lo dice un avviso."; /* 160 byte */
 	_Static_assert(sizeof(LUNGA) - 1 == DW_OTA_NOTA_BYTE_MAX, "la nota più lunga");
@@ -8116,8 +8276,10 @@ static int finto_novita(int k, const finto_dati *o)
 	for (size_t i = 0; i < m->n_nota_it; i++) {
 		size_t n = 0;
 		const char *t = o->lungo ? LUNGA : NOTE[i];
-		ott_accoda(m->nota_it[i], sizeof(m->nota_it[i]), &n, t, strlen(t));
+		dwt_accoda(m->nota_it[i], sizeof(m->nota_it[i]), &n, t, strlen(t));
 	}
+	for (size_t i = 0; i < m->n_nota_it && !o->lungo; i++, m->n_nota_en++) /* lunghe: senza inglese, per vedere la riga che lo dice */
+		dw_strlcpy(m->nota_en[i], NOTE_EN[i], sizeof(m->nota_en[i]));
 	e.m = m;
 	dw_strlcpy(e.versione, o->nuova, sizeof(e.versione));
 	e.byte = o->lungo ? DW_OTA_TOTALE_BYTE_MAX : FINTO_BYTE;
@@ -8139,7 +8301,7 @@ static int finto_delicata(int k, const finto_dati *o)
 static int finto_ritorno(int k, const finto_dati *o)
 {
 	ott_finestra f;
-	ott_ritorno(&f, OTT_IT, o->precedente, k != 0, false);
+	ott_ritorno(&f, lng_lingua(), o->precedente, k != 0, false);
 	return finestra_ott(&f);
 }
 
@@ -8148,7 +8310,7 @@ static int finto_tasto_ps(int k, const finto_dati *o)
 	(void)k;
 	(void)o;
 	ott_finestra f;
-	ott_tasto_ps(&f, OTT_IT);
+	ott_tasto_ps(&f, lng_lingua());
 	return finestra_ott(&f);
 }
 
@@ -8157,7 +8319,7 @@ static int finto_apertura(int k, const finto_dati *o)
 {
 	(void)o;
 	ott_finestra f;
-	ott_apertura(&f, OTT_IT, k < OTT_AP_NO ? (ott_apertura_quale)k : OTT_AP_NO, k < OTT_AP_NO ? AVV_OK : (avv_esito)(k - OTT_AP_NO));
+	ott_apertura(&f, lng_lingua(), k < OTT_AP_NO ? (ott_apertura_quale)k : OTT_AP_NO, k < OTT_AP_NO ? AVV_OK : (avv_esito)(k - OTT_AP_NO));
 	return finestra_ott(&f);
 }
 
@@ -8166,7 +8328,7 @@ static int finto_blocco(int k, const finto_dati *o)
 {
 	(void)o;
 	ott_finestra f;
-	ott_blocco(&f, OTT_IT, (ott_blocco_quale)k);
+	ott_blocco(&f, lng_lingua(), (ott_blocco_quale)k);
 	return finestra_ott(&f);
 }
 
@@ -8531,6 +8693,9 @@ int main(int argc, char *argv[])
 	sceKernelCreateLwMutex(&C.mtx, "dw_cons", 0, 0, NULL);
 	ensure_data_dir();
 	settings_load();
+	lng_scegli(S.lingua);
+	lng_sistema_leggi(); /* prima di ogni scritta */
+	dwo_lingua_accorda(S.lingua);
 	dwm_set_threshold(S.mic_thr); /* soglia del microfono scelta dall'utente (vale per ogni partita) */
 	V.t0 = dw_time_us();
 	uig_mem_log("avvio, prima dell'interfaccia");
@@ -8570,7 +8735,7 @@ int main(int argc, char *argv[])
 		V.lock = true;
 	ps_plugin_load();
 	if (g_ps_plugin_blocked)
-		toast(TOAST_WARN, ott_testo(OTT_IT, OTT_T_PS_MALE)); /* si riprova da Dreamware > Tasto PS */
+		toast(TOAST_WARN, ott_testo(lng_lingua(), OTT_T_PS_MALE)); /* si riprova da Dreamware > Tasto PS */
 	dwboot_check();
 	g_apertura = avv_guarda(dwo_dwboot_acceso(), NULL); /* di solito dwboot c'è: allora non legge niente */
 	blocco_leggi();
@@ -8636,7 +8801,7 @@ int main(int argc, char *argv[])
 		}
 		if (g_riattivato && !T.cur.text[0] && !dwo_messaggio_in_arrivo()) {
 			g_riattivato = false;
-			toast(TOAST_OK, "Avvio automatico riattivato");
+			toast(TOAST_OK, TXT(TX_AVVIO_AUTOMATICO_RIATTIVATO));
 		}
 #if DW_BUILD_SVILUPPO
 		dwota_guasto(DWOTA_MENU, dw_time_us() - V.t0);
@@ -8883,8 +9048,8 @@ int main(int argc, char *argv[])
 			g_psn_refresh_wanted = 0;
 		}
 		if (!V.lock && !just_unlocked && dwp_take_rejected_notice()) {
-			dialog4_t d = {"Rifai l'accesso all'account PSN", "Sony non accetta più l'accesso di questa PSVITA.",
-			               "Per giocare fuori casa rifallo con il telefono.", NULL, "Rifai l'accesso", "Più tardi", NULL,
+			dialog4_t d = {TXT(TX_RIFAI_L_ACCESSO_ALL_ACCOUNT_PSN), TXT(TX_SONY_NON_ACCETTA_PIU_L_ACCESSO),
+			               TXT(TX_PER_GIOCARE_FUORI_CASA_RIFALLO), NULL, TXT(TX_RIFAI_L_ACCESSO), TXT(TX_PIU_TARDI), NULL,
 			               false, NULL, false};
 			if (confirm(&d))
 				psn_login_flow();
@@ -8948,6 +9113,22 @@ int main(int argc, char *argv[])
 				g_force_psn = true;
 				play(atoi(cmd + 8));
 				g_force_psn = false;
+				prev = ~0u;
+				last = dw_time_us();
+			}
+			else if (strncmp(cmd, "appcheck ", 9) == 0) /* il codice del sistema per un'app che c'è o che non c'è (installa_update.c) */
+				iup_chiedi(cmd + 9);
+			else if (strncmp(cmd, "lingua ", 7) == 0) { /* lingua 0|1|2: come la voce Lingua (0 = Automatica) */
+				S.lingua = atoi(cmd + 7) == 1 ? DWT_SOLO_IT : atoi(cmd + 7) == 2 ? DWT_SOLO_EN : DWT_AUTO;
+				settings_save();
+				lingua_cambia();
+			}
+			else if (strcmp(cmd, "vetrina") == 0 || strncmp(cmd, "vetrina ", 8) == 0) /* vetrina [NOME]: PS5 d'esempio per le foto */
+				dw_strlcpy(g_vetrina, cmd[7] ? cmd + 8 : "", sizeof(g_vetrina));
+			else if (strcmp(cmd, "larghezze") == 0) /* font di sistema, per core/tests/testi_larghezze.h */
+				larghezze_log();
+			else if (strncmp(cmd, "guastofinto ", 12) == 0) { /* guastofinto N [MINUTI]: la finestra di psn_fail_message per lo stato N */
+				guasto_finto(cmd + 12);
 				prev = ~0u;
 				last = dw_time_us();
 			}
@@ -9177,9 +9358,9 @@ int main(int argc, char *argv[])
 				power_menu_lock(cmd[8] == '1', true);
 			}
 			else if (strncmp(cmd, "rekeyprev ", 10) == 0) /* prova: finestra "Registra di nuovo" della console N */
-				offer_reregister(atoi(cmd + 10), "La PS5 ha rifiutato la connessione.");
+				offer_reregister(atoi(cmd + 10), TXT(TX_LA_PS5_HA_RIFIUTATO_LA));
 			else if (strcmp(cmd, "oraprev") == 0) /* prova: finestra "ora sbagliata" dell'accesso PSN (nessuna rete) */
-				info_dialog(CLOCK_TITLE, CLOCK_FIX, "poi rifai l'accesso.");
+				info_dialog(CLOCK_TITLE, CLOCK_FIX, TXT(TX_POI_RIFAI_L_ACCESSO));
 			else if (strncmp(cmd, "menuprev", 8) == 0) { /* menuprev [VOCE|c]: anteprima del menu in gioco (c = conferma di Disconnetti); senza argomento la toglie */
 				V.menu_preview = cmd[8] == ' ';
 				M.confirm = V.menu_preview && (cmd[9] == 'c' || cmd[9] == 'p'); /* p = Spegnere la Vita? */

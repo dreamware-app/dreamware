@@ -314,15 +314,8 @@ static inline int agm_batt_comando(const char *a, int *pct, bool *carica)
 
 /* ------------------------------------------------------------ lingua e versione */
 
-/* SCE_SYSTEM_PARAM_LANG_ITALIAN di psp2/system_param.h (menu.c lo controlla con _Static_assert) */
-#define AGM_LANG_ITALIANO 5
+/* le stesse di testi.h (DWT_IT, DWT_EN), dove sta anche la regola della scelta: ag_lingua in lingua.c */
 enum { AGM_IT, AGM_EN, AGM_LINGUE };
-
-/* Italiano se la lingua di sistema è stata letta ed è l'italiano; inglese per tutto il resto. */
-static inline int agm_lingua(bool letta, int lang)
-{
-	return letta && lang == AGM_LANG_ITALIANO ? AGM_IT : AGM_EN;
-}
 
 #define AGM_VERSIONE_MAX 15 /* caratteri della versione mostrata */
 
@@ -402,7 +395,11 @@ enum {
 	AGM_T_NON_RIUSCITO,
 	AGM_T_INTERVENTO,        /* anche avviso del menu */
 	AGM_T_PIENA,             /* anche avviso del menu */
-	AGM_T_FASCIA_MENU,
+	/* senza lavoro né menu (main.c, fine) */
+	AGM_T_NESSUNA_RICHIESTA,
+	AGM_T_NIENTE_TIMER,
+	AGM_T_RIAPRO,            /* %d secondi */
+	AGM_T_FASCIA_MENU,          /* da qui la fascia in basso, con i simboli dei tasti */
 	AGM_T_FASCIA_CONFERMA,
 	AGM_T_FASCIA_RIAVVIA,
 	AGM_T_FASCIA_AVVISO,
@@ -436,7 +433,7 @@ static const char *const AGM_TESTI[AGM_T_N][AGM_LINGUE] = {
 	[AGM_T_TORNARE_DOMANDA] = {"Tornare alla versione %s?", "Go back to version %s?"},
 	[AGM_T_TORNARE_RIGA] = {"I tuoi dati e le PS5 registrate restano.", "Your data and registered PS5 consoles stay."},
 	[AGM_T_TORNARE_PERDE] = {"Dovrai registrare di nuovo le PS5 e rifare l'accesso PSN.",
-	                         "You'll have to register your PS5s and sign in to PSN again."},
+	                         "You'll have to register your PS5 and sign in to PSN again."},
 	[AGM_T_SI] = {"Sì", "Yes"},
 	[AGM_T_ANNULLA] = {"Annulla", "Cancel"},
 	[AGM_T_OK] = {"OK", "OK"},
@@ -456,6 +453,9 @@ static const char *const AGM_TESTI[AGM_T_N][AGM_LINGUE] = {
 	                      "Update failed: your action is needed."},
 	[AGM_T_PIENA] = {"Scheda di memoria piena: libera spazio e riprova.",
 	                 "Memory card full: free some space and try again."},
+	[AGM_T_NESSUNA_RICHIESTA] = {"Non c'è niente da fare.", "There's nothing to do."},
+	[AGM_T_NIENTE_TIMER] = {"Timer di sicurezza non avviato: non è stato fatto niente.", "Safety timer not started: nothing was done."},
+	[AGM_T_RIAPRO] = {"Riapro Dreamware tra %d s (X: subito).", "Reopening Dreamware in %d s (X: now)."},
 	[AGM_T_FASCIA_MENU] = {"{+} muovi     {X} o tocco: scegli", "{+} move     {X} or tap: select"},
 	[AGM_T_FASCIA_CONFERMA] = {"{X} sì     {O} annulla", "{X} yes     {O} cancel"},
 	[AGM_T_FASCIA_RIAVVIA] = {"{X} riavvia ora", "{X} restart now"},
@@ -483,6 +483,7 @@ static inline void agm_componi(char *out, size_t cap, int lingua, int id, const 
 		snprintf(out, cap, t, a, b);
 		break;
 	case AGM_T_INSTALLATO:
+	case AGM_T_RIAPRO:
 		snprintf(out, cap, t, a);
 		break;
 	case AGM_T_RIPRISTINATA:

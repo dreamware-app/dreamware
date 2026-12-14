@@ -12,7 +12,7 @@
  * Un'app non scrive mai nella propria cartella: il client tocca solo DRMW00002, DRMW00002 solo DRMW00001.
  *
  * Dalla tappa 6 il client scrive anche lo scaricamento e quello che ricorda (vita/client/ota_rete.c):
- * manifest.txt, manifest.sig, pronto.txt, serie_vista.txt, revocate.txt, ricorda.txt e i .part di scarico/. Il nome
+ * manifest.txt, manifest.sig, pronto.txt, serie_vista.txt, revocate.txt, ricorda.txt, lingua.txt e i .part di scarico/. Il nome
  * vero di un file scaricato non è scrivibile: nasce solo rinominando il suo .part, dopo dimensione e SHA-256.
  */
 #ifndef DW_VITA_OTA_PERCORSI_H
@@ -37,6 +37,7 @@
 #define DW_OI_LOG DW_OTA_DIR "/ota.log"
 #define DW_OI_LOG_1 DW_OI_LOG ".1"
 #define DW_OI_RICORDA DW_OTA_DIR "/ricorda.txt" /* quello che ricorda la pagina Aggiornamenti (dw/ota_vista.h) */
+#define DW_OI_LINGUA DW_OTA_DIR "/lingua.txt" /* lingua scelta nel menu: la scrive il client, la legge anche l'altra app */
 #define DW_OI_APP_DREAMWARE "ux0:app/" DW_DREAMWARE_TITLEID
 #define DW_OI_APP_AGGIORNA "ux0:app/" DW_AGG_TITLEID
 #define DW_OI_DWBOOT_LOG "ux0:data/dreamware/dwboot.log" /* sola lettura: non è un segreto */
@@ -164,7 +165,8 @@ static inline bool dw_oi_scrittura_ok_c(dw_oi_chi chi, dw_ota_canale canale, con
 	       /* scaricamento e ricordi (ota_rete.c) */
 	       dw_oi_esatto(p, DW_OTA_SCARICO_MANIFESTO, true) || dw_oi_esatto(p, DW_OTA_SCARICO_FIRMA, true) ||
 	       dw_oi_esatto(p, DW_OTA_PRONTO, true) || dw_oi_esatto(p, DW_OTA_SERIE_VISTA, true) ||
-	       dw_oi_esatto(p, DW_OTA_REVOCATE, true) || dw_oi_esatto(p, DW_OI_RICORDA, true) || dw_oi_scarico_part(p, canale);
+	       dw_oi_esatto(p, DW_OTA_REVOCATE, true) || dw_oi_esatto(p, DW_OI_RICORDA, true) ||
+	       dw_oi_esatto(p, DW_OI_LINGUA, true) || dw_oi_scarico_part(p, canale);
 }
 
 /* Sorgente di una rinomina (il file se ne va da lì). */

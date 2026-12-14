@@ -51,6 +51,7 @@ enum {
 	UIG_IT_VERSION,
 	UIG_IT_LICENSE,
 	UIG_IT_CREDITS,
+	UIG_IT_LINGUA, /* globo */
 	UIG_IT_END,
 	UIG_ICON_RING = UIG_IT_END, /* 30 px; l'XMB non la usa più */
 	UIG_ICON_DISC,

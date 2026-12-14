@@ -94,7 +94,7 @@ Puoi scambiare L e R con L1 e R1 (**In gioco > Tasti dorsali**) e spostare le zo
 | **Console** | Le tue PS5, Aggiungi una PS5, Account PSN |
 | **In gioco** | Qualità video, Immagine senza tearing, Statistiche a schermo, Microfono, Soglia del microfono, Tasti dorsali, Touch posteriore |
 | **PSVITA** | Spegni, Riavvia, Luminosità, Impostazioni della PSVITA (Wi-Fi, Bluetooth, ora) |
-| **Dreamware** | Tema (Grafite o Grigio PS1), suoni, sfondo, Aggiornamenti, Controllo automatico, Cancella i miei dati, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
+| **Dreamware** | Tema (Grafite o Grigio PS1), Lingua, suoni, sfondo, Aggiornamenti, Controllo automatico, Cancella i miei dati, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
 
 | In gioco | PSVITA |
 |---|---|
@@ -109,8 +109,8 @@ Le immagini vengono dallo schermo di una PSVITA. La PS5 che si vede è un esempi
 - **Immagine senza tearing:** di serie è attiva. Toglie le righe spezzate e aggiunge circa 8 millesimi di secondo.
 - **Microfono:** quando è spento, la PS5 non ti sente. In gioco lo accendi da Start e Select insieme, poi quadrato.
 
-In questa versione il menu è solo in italiano. L'inglese arriva con il prossimo aggiornamento. L'app Dreamware Update è in italiano se la PSVITA è in
-italiano, in inglese in tutti gli altri casi.
+**Lingua:** Dreamware è in italiano se la PSVITA è in italiano, in inglese in tutti gli altri casi. Per sceglierla tu vai in **Dreamware > Lingua
+(Language)** e premi X: Automatica, Italiano, English. L'app Dreamware Update segue la stessa scelta.
 
 ## Aggiornamenti
 

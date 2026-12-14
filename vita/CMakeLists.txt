@@ -93,6 +93,7 @@ add_library(dwvita STATIC
   common/segreti.c
   common/ota_stato_vita.c
   common/ota_condizioni.c
+  common/lingua_vita.c
   common/ota_installa_vita.c)
 target_include_directories(dwvita PUBLIC common ../plugins/dwps)
 # Strumenti di sviluppo di Dreamware (registro e comandi dal PC, prove, misure, cose finte, catture): 1 nella build di

@@ -71,7 +71,7 @@ static const sgt_finestra_testi SGT_FINESTRE[SGT_F_N][OTT_LINGUE] = {
 	[SGT_F_CANCELLA] =
 	    {{"Cancellare PS5 e account PSN?", "Toglie le PS5 registrate e l'accesso PSN, poi riavvia la PSVITA.",
 	      "Le impostazioni restano. Non si può annullare.", "Cancella", "Annulla", NULL},
-	     {"Delete PS5 and PSN account data?", "Removes registered PS5s and the PSN sign-in, then restarts.",
+	     {"Delete PS5 and PSN account data?", "Removes PS5 consoles and the PSN sign-in, then restarts.",
 	      "Your settings stay. This can't be undone.", "Delete", "Cancel", NULL}},
 	[SGT_F_CANCELLATI] =
 	    {{"Dati cancellati", "Se dai via la PSVITA, toglila anche dalle impostazioni della PS5", "e dai dispositivi del tuo account PSN.",
@@ -129,7 +129,7 @@ static inline int sgt_per_psn(sgr_esito e)
 enum { SGT_VOCE, SGT_VOCE_SOTTO, SGT_PSN_CHIUSO, SGT_PSN_DA_RIFARE, SGT_RIDOTTA, SGT_CANCELLO, SGT_NON_SCOLLEGATO, SGT_NON_TOLTI, SGT_TOLTI, SGT_N };
 static const char *const SGT_TESTI[SGT_N][OTT_LINGUE] = {
 	[SGT_VOCE] = {"Cancella i miei dati", "Delete my data"},
-	[SGT_VOCE_SOTTO] = {"Toglie le PS5 registrate e l'accesso PSN", "Removes registered PS5s and the PSN sign-in"},
+	[SGT_VOCE_SOTTO] = {"Toglie le PS5 registrate e l'accesso PSN", "Removes registered PS5 consoles and the PSN sign-in"},
 	[SGT_PSN_CHIUSO] = {"Accesso salvato, ma adesso non si apre", "Sign-in saved, but it won't open right now"},
 	[SGT_PSN_DA_RIFARE] = {"Accesso da rifare: {X} per rifarlo con il telefono", "Sign in again: {X} to do it with your phone"},
 	[SGT_RIDOTTA] = {"Protezione ridotta: se perdi la scheda, esci da tutti i dispositivi.",

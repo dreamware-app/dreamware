@@ -28,6 +28,8 @@ TEST(test_ag_percorsi_elenco)
 		{IN_CORSO, false, true},            /* il segno: solo tolto */
 		{A1 "/versione.txt", true, false},  /* menu di emergenza */
 		{A2 "/versione.txt", true, false},  /* la propria versione */
+		{D "/lingua.txt", true, false},     /* la lingua scelta nel menu di Dreamware */
+		{"ux0:data/dreamware/settings.txt", false, false},
 	};
 	for (size_t i = 0; i < sizeof(P) / sizeof(P[0]); i++) {
 		CHECK(ag_lettura_ok(P[i].p) == P[i].legge);
@@ -37,6 +39,7 @@ TEST(test_ag_percorsi_elenco)
 	CHECK(strcmp(DW_OTA_IN_CORSO, IN_CORSO) == 0);
 	CHECK(strcmp(AG_VERSIONE_DREAMWARE, A1 "/versione.txt") == 0);
 	CHECK(strcmp(AG_VERSIONE_PROPRIA, A2 "/versione.txt") == 0);
+	CHECK(strcmp(AG_LINGUA, DW_OI_LINGUA) == 0); /* lo stesso file che scrive il client */
 }
 
 TEST(test_ag_percorsi_vietati)

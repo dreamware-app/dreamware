@@ -222,6 +222,7 @@ TEST(test_ota_vista_24_ore);
 TEST(test_ota_vista_auto);
 TEST(test_ota_vista_avvisi);
 TEST(test_ota_testi);
+TEST(test_testi);
 TEST(test_ota_rete_main);
 TEST(test_otaprova_guardia_scarico);
 /* diario di rete (solo sviluppo): test_diario.c */
@@ -513,6 +514,7 @@ static const struct {
 	{"ota_vista_auto", test_ota_vista_auto},
 	{"ota_vista_avvisi", test_ota_vista_avvisi},
 	{"ota_testi", test_ota_testi},
+	{"testi", test_testi},
 	{"ota_rete_main", test_ota_rete_main},
 	{"otaprova_guardia_scarico", test_otaprova_guardia_scarico},
 	{"diario_file", test_diario_file},

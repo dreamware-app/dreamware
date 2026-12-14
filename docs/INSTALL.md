@@ -5,8 +5,7 @@
 This guide starts from a PSVITA that has never been modified and ends with your first game. What to do when something goes wrong is further down:
 [Recovery: what you see, what to do](#recovery-what-you-see-what-to-do).
 
-**For now Dreamware's own menus are in Italian only.** English comes with the next update. This guide gives each Italian label first and its
-meaning in parentheses. The second app, Dreamware Update, already speaks English, unless your PSVITA is set to Italian.
+Dreamware is in Italian if your PSVITA is set to Italian, and in English in every other case. You can change it in **Dreamware > Language (Lingua)**.
 
 | Part | What you do | How long it takes |
 |---|---|---|
@@ -208,8 +207,8 @@ and repairs Dreamware. You do not have to open it: you only need it if something
 
 **If the installation stops with an error:** check step [A7](#a7-check-the-result) (Enable Unsafe Homebrew), then the free space, then do C3 again.
 
-**If "Dreamware Update non installata" (Dreamware Update not installed) appears when you open Dreamware:** you can play anyway, but updates cannot be
-installed. If the message also says "Scheda di memoria piena" (Memory card full), free up space and open Dreamware again. If not, download
+**If "Dreamware Update not installed" appears when you open Dreamware:** you can play anyway, but updates cannot be
+installed. If the message also says "Memory card full", free up space and open Dreamware again. If not, download
 `dreamware-update.vpk` too from the [latest version page](https://github.com/dreamware-app/dreamware/releases/latest) and install it in the same way.
 
 ### C5. Optional: check that the file is the real one
@@ -235,13 +234,12 @@ You press X twice: Dreamware does the rest. **This part is required, not optiona
 - **updates work:** without it Dreamware refuses them;
 - if a new version does not start, the previous one comes back by itself.
 
-### D1. Press "Attiva" (Turn on)
+### D1. Press "Turn on"
 
-1. Open **Dreamware** from its bubble. If the PSVITA asks to close VitaShell, confirm. The first time, **Preparo Dreamware...** (Getting Dreamware
-   ready...) appears for a few seconds: do not turn off the PSVITA. Then the question **Attivare l'apertura automatica?** (Turn on automatic start?)
+1. Open **Dreamware** from its bubble. If the PSVITA asks to close VitaShell, confirm. The first time, **Getting Dreamware ready...** appears for a few seconds: do not turn off the PSVITA. Then the question **Turn on automatic start?**
    appears.
-2. Press X on **Attiva** (Turn on). **Apertura automatica attivata** (Automatic start is on) appears.
-3. Press X on **Riavvia ora** (Restart now). The screen stays black for a few seconds: this is normal.
+2. Press X on **Turn on**. **Automatic start is on** appears.
+3. Press X on **Restart now**. The screen stays black for a few seconds: this is normal.
 4. After about 15 seconds Dreamware is open, with a large clock: that is its lock screen. Press X three times.
 
 **If you use a passcode on the PSVITA,** the PSVITA lock screen stays, with its passcode: Dreamware is right behind it. If you set the
@@ -251,13 +249,13 @@ passcode later, restart the PSVITA: until then it is not asked for.
 
 If something went differently:
 
-- **You chose "Non ora" (Not now), or the question did not appear:** in the menu go to **Dreamware > Apertura automatica** (Automatic start) and press X.
+- **You chose "Not now", or the question did not appear:** in the menu go to **Dreamware > Automatic start** and press X.
   If this entry is not there, automatic start is already on.
-- **You chose "Più tardi" (Later):** automatic start begins when you restart the PSVITA.
+- **You chose "Later":** automatic start begins when you restart the PSVITA.
 - **Dreamware did not open after the restart:** open it from its bubble and leave it open for a minute. Then restart the PSVITA. If that is not
   enough, do step D2.
-- **"Apertura automatica non attivata" (Automatic start not turned on) appears:** do step D2. If the message says that `config.txt` "può essere
-  rovinato" (may be damaged), first [put the previous file back](#put-the-previous-file-back).
+- **"Automatic start not turned on" appears:** do step D2. If the message says that `config.txt` "may be
+  damaged", first [put the previous file back](#put-the-previous-file-back).
 
 **What changed on the PSVITA:** Dreamware added two lines at the end of `config.txt`, the PSVITA's list of plugins (usually in `ur0:tai`). The other
 lines stay as they were. Next to it there is a copy of the file as it was before: `config.txt.dreamware`.
@@ -309,7 +307,7 @@ ux0:app/DRMW00001/dwboot.suprx
 
 It is fine if the file already has another `*main` line higher up: the section can be repeated.
 
-**If Dreamware said "config.txt ha qualcosa di insolito" (config.txt has something unusual),** the two lines at the end may not be enough. Look at the
+**If Dreamware said "config.txt has something unusual",** the two lines at the end may not be enough. Look at the
 text:
 
 - **It is empty or full of strange symbols:** the file is damaged. [Put the previous file back](#put-the-previous-file-back).
@@ -323,7 +321,7 @@ text:
 
 1. Close VitaShell. Turn the PSVITA off and on.
 2. Wait for the bubbles. **This first time Dreamware may not open by itself:** this is normal. Open it from its bubble.
-3. In Dreamware open the **PSVITA** category and choose **Riavvia la PSVITA** (Restart the PSVITA).
+3. In Dreamware open the **PSVITA** category and choose **Restart the PSVITA**.
 4. After about 15 seconds Dreamware is open.
 
 **If it does not open:** check the two lines again, then restart. Dreamware keeps a startup log in `ux0:data/dreamware/dwboot.log`: if the file does not
@@ -343,12 +341,12 @@ Without the last two, the PSVITA cannot turn on a PS5 in rest mode.
 
 ### E2. Link your PSN account
 
-1. In Dreamware open **Console > Account PSN** (PSN account) and choose **Collega** (Link). A QR code appears.
+1. In Dreamware open **Console > PSN account** and choose **Link**. A QR code appears.
 2. Scan the code with your phone.
 3. On the phone, sign in to your PSN account. **It is Sony's own page:** your password does not go through Dreamware.
 4. At the end the phone shows an almost empty page. Look at the address bar: after `code=` there are **6 characters**.
-5. On the PSVITA press X on **Scrivi il codice** (Enter the code) and type those 6 characters.
-6. This message appears: **Account PSN collegato: ora puoi giocare anche fuori casa** (PSN account linked: now you can also play away from home).
+5. On the PSVITA press X on **Enter the code** and type those 6 characters.
+6. This message appears: **PSN account linked: now you can also play away from home**.
 
 **If the code is not accepted,** it has expired or was already used: start again from point 1 and type it right away.
 
@@ -356,24 +354,24 @@ Without the last two, the PSVITA cannot turn on a PS5 in rest mode.
 
 The PS5 must be on, and on the same home network as the PSVITA.
 
-1. In Dreamware open **Console > Aggiungi una PS5** (Add a PS5). If the PS5 is already in the list marked "da registrare" (not registered), press X on
+1. In Dreamware open **Console > Add a PS5**. If the PS5 is already in the list marked "not registered", press X on
    it. If there is more than one, choose yours and press X.
 2. On the PS5 open **Settings > System > Remote Play > Pair Device** (some versions call it "Link Device"). An 8-digit PIN appears.
-3. On the PSVITA press X on **Inserisci il PIN** (Enter the PIN) and type it.
-4. Wait a few seconds. The PS5 is now **registrata** (registered).
+3. On the PSVITA press X on **Enter the PIN** and type it.
+4. Wait a few seconds. The PS5 is now **registered**.
 
 **If it goes wrong:**
 
-- **"Nessuna PS5 nuova trovata" (No new PS5 found):** turn on the PS5 and check that it is on the same home network.
-- **"PIN errato o scaduto" (Wrong or expired PIN):** on the PS5, close and reopen the same page. A new PIN appears.
-- **"ID account PSN non valido per questa PS5" (PSN account ID not valid for this PS5):** the PS5 uses another account. Sign in with the same account as
+- **"No new PS5 found":** turn on the PS5 and check that it is on the same home network.
+- **"Wrong or expired PIN":** on the PS5, close and reopen the same page. A new PIN appears.
+- **"PSN account ID not valid for this PS5":** the PS5 uses another account. Sign in with the same account as
   in step E2.
 
 ### E4. Play
 
 1. In **Console** go to your PS5 and press X. If it is in rest mode, it turns on by itself.
 2. Wait for the picture. The PSVITA now controls the PS5.
-3. Press **Start and Select together**: the Dreamware menu appears over the game. **Disconnetti** (Disconnect) ends the session.
+3. Press **Start and Select together**: the Dreamware menu appears over the game. **Disconnect** ends the session.
 
 The buttons are explained in the [README](../README.md#controls).
 
@@ -384,7 +382,7 @@ The buttons are explained in the [README](../README.md#controls).
 3. If it is a hotel or café network, first leave Dreamware ([step F1](#f1-leave-dreamware)), open the PSVITA browser and sign in to the network. Then open Dreamware again.
 4. In Dreamware press X on your PS5. Connecting usually takes about 30 seconds.
 
-**If "Collegamento diretto non riuscito" (Direct connection failed) appears,** that network does not allow it. It happens with some hotspots and public
+**If "Direct connection failed" appears,** that network does not allow it. It happens with some hotspots and public
 networks: try another one. With an iPhone hotspot turn on **Maximize Compatibility**: without it the PSVITA may not see it.
 
 ## F. Reinstall, delete your data, remove everything
@@ -393,7 +391,7 @@ networks: try another one. With an iPhone hotspot turn on **Maximize Compatibili
 
 With automatic start on, the PS button is locked in the Dreamware menu. To reach the bubbles:
 
-1. Open the **Dreamware** category and go to **Crediti** (Credits).
+1. Open the **Dreamware** category and go to **Credits**.
 2. Press **X 20 times**, without pausing for more than 3 seconds. After a while it shows how many are left ("Ancora N").
 
 Dreamware closes. It stays closed until you open it again from its bubble or restart the PSVITA. **If Dreamware does not open at all,** follow
@@ -401,7 +399,7 @@ Dreamware closes. It stays closed until you open it again from its bubble or res
 
 ### F2. Reinstall the VPK file
 
-You need this when a message says "reinstalla il VPK" (reinstall the VPK) or "guida nel README" (guide in the README). **Registered PS5 consoles and settings
+You need this when a message says "reinstall the VPK" or "see the README". **Registered PS5 consoles and settings
 stay.**
 
 1. Leave Dreamware (step F1).
@@ -419,16 +417,15 @@ Automatic start stays on: you do not have to do part D again.
 tied to your PSVITA: copied somewhere else, or on another PSVITA, they do not open. But anyone holding the PSVITA while it is on can use them: Dreamware
 opens them without a password.
 
-1. Go to **Dreamware > Cancella i miei dati** (Delete my data) and press X. The question **Cancellare PS5 e account PSN?** (Delete PS5 and PSN account
-   data?) appears.
-2. Press X on **Cancella** (Delete). Dreamware removes the registered PS5 consoles and the PSN sign-in. The settings stay.
-3. **Dati cancellati** (Data deleted) appears. Press X on **Riavvia** (Restart).
+1. Go to **Dreamware > Delete my data** and press X. The question **Delete PS5 and PSN account data?** appears.
+2. Press X on **Delete**. Dreamware removes the registered PS5 consoles and the PSN sign-in. The settings stay.
+3. **Data deleted** appears. Press X on **Restart**.
 4. Leave Dreamware (step F1), open **VitaShell**, then `ux0:`, then `data`. Delete the files that start with `psp2core` and end with `.psp2dmp`, if there
    are any: press triangle, choose **Delete** and confirm. They are created when a program crashes and can contain the same keys.
 
 **If you are giving the PSVITA away,** also remove it from the PS5 and from your PSN account: step [F4](#f4-you-lost-the-card-or-sold-the-psvita).
 
-**If Dreamware does not open, or keeps saying "Non ho cancellato tutto" (Not everything was deleted),** delete the data by hand:
+**If Dreamware does not open, or keeps saying "Not everything was deleted",** delete the data by hand:
 
 - Leave Dreamware (step F1) and open **VitaShell**.
 - Open `ux0:`, then `data`. Go to the `dreamware` folder, press triangle, choose **Delete** and confirm. This deletes the settings too.
@@ -437,7 +434,7 @@ opens them without a password.
   `ur0:`.**
 
 **Did you delete by hand, and want to keep using Dreamware?** Open it once **before you restart**: this creates the folder again. Then choose
-**Dreamware > Apertura automatica** (Automatic start) and **Riavvia ora** (Restart now). If it does not open by itself after the restart, open it by hand
+**Dreamware > Automatic start** and **Restart now**. If it does not open by itself after the restart, open it by hand
 once more: from then on it opens by itself again.
 
 **Did you use version 1.0 or 1.1?** After the update Dreamware encrypts the data by itself. The copies of the `ux0:data/dreamware` folder made before are
@@ -482,20 +479,20 @@ The PSVITA stays modified. To go back to the original software, read [Uninstalli
 |---|---|
 | After an update Dreamware closes and a PSVITA error message appears | **Press OK every time it appears.** Dreamware reopens by itself. After four times at most the previous version comes back, if you did part D. Until you press OK nothing happens |
 | After an update Dreamware freezes, with no message | Hold the power button until the screen turns off, then let go. Turn it on. If it freezes again, repeat: the third time it opens, it goes back to the previous version by itself |
-| "Installazione da finire" (Installation to finish), when you want to update | Automatic start is not on. Choose **Dreamware > Apertura automatica** (Automatic start), then **Riavvia ora** (Restart now): step [D1](#d1-press-attiva-turn-on) |
-| "Apertura automatica non attivata" (Automatic start not turned on) | Dreamware could not turn it on. Do it by hand: step [D2](#d2-by-hand-only-if-dreamware-cannot-do-it). If the message says that `config.txt` "può essere rovinato" (may be damaged), first [put the previous file back](#put-the-previous-file-back) |
-| "Riavvia la PSVITA" (Restart the PSVITA) and "Il plugin d'avvio non è pronto" (The startup plugin is not ready), even after a restart | Maybe you started holding L: restart without touching anything. If the menu has **Dreamware > Apertura automatica** (Automatic start), press X on it and choose **Riavvia ora** (Restart now) |
-| "Aggiornamento non finito" (Update not finished) | Press X on **Apri** (Open). In Dreamware Update choose **Continue the update** |
+| "Installation to finish", when you want to update | Automatic start is not on. Choose **Dreamware > Automatic start**, then **Restart now**: step [D1](#d1-press-turn-on) |
+| "Automatic start not turned on" | Dreamware could not turn it on. Do it by hand: step [D2](#d2-by-hand-only-if-dreamware-cannot-do-it). If the message says that `config.txt` "may be damaged", first [put the previous file back](#put-the-previous-file-back) |
+| "Restart the PSVITA" and "The startup plugin isn't ready", even after a restart | Maybe you started holding L: restart without touching anything. If the menu has **Dreamware > Automatic start**, press X on it and choose **Restart now** |
+| "Update not finished" | Press X on **Open**. In Dreamware Update choose **Continue the update** |
 | The power went out during an update and Dreamware does not open | Open **Dreamware Update** from its bubble and choose **Continue the update** |
-| The installation starts again every time you open Dreamware | Open Dreamware and, while the screen is gray, press L several times (do not hold it). "Aggiornamento non finito" (Update not finished) appears |
+| The installation starts again every time you open Dreamware | Open Dreamware and, while the screen is gray, press L several times (do not hold it). "Update not finished" appears |
 | Dreamware no longer opens, or works badly after an update | Open **Dreamware Update** and choose **Restore the previous version**. If that is a version before 1.2, then sign in to PSN and register the PS5 again: steps [E2](#e2-link-your-psn-account) and [E3](#e3-register-the-ps5) |
-| A message that says "reinstalla" (reinstall) | Step [F2](#f2-reinstall-the-vpk-file) |
-| "Dreamware Update non installata" (Dreamware Update not installed) | You can play anyway. If it says "Scheda di memoria piena" (Memory card full), free up space and open Dreamware again. If not, install `dreamware-update.vpk`: end of step [C4](#c4-install-dreamware) |
-| Dreamware no longer opens by itself at startup | Open it by hand and leave it open for a minute: "Avvio automatico riattivato" (Automatic start is back on) appears. If that is not enough and the menu has **Dreamware > Apertura automatica** (Automatic start), press X on it: step [D1](#d1-press-attiva-turn-on) |
-| "Tasto PS disattivato" (PS button disabled) | Try again from **Dreamware > Tasto PS** (PS button). Meanwhile, in game, Start and Select together act as the PS button; pressed twice they open the Dreamware menu |
+| A message that says "reinstall" | Step [F2](#f2-reinstall-the-vpk-file) |
+| "Dreamware Update not installed" | You can play anyway. If it says "Memory card full", free up space and open Dreamware again. If not, install `dreamware-update.vpk`: end of step [C4](#c4-install-dreamware) |
+| Dreamware no longer opens by itself at startup | Open it by hand and leave it open for a minute: "Automatic start is back on" appears. If that is not enough and the menu has **Dreamware > Automatic start**, press X on it: step [D1](#d1-press-turn-on) |
+| "PS button off" | Try again from **Dreamware > PS button**. Meanwhile, in game, Start and Select together act as the PS button; pressed twice they open the Dreamware menu |
 | Numbers (FPS, CPU) or a menu with clock speeds appear on the screen | It is PSVshell, an extra installed by VitaDeploy. **Select and Down** together, one or more times, closes it. Select and Up opens it again. Do not change the clock speeds: Dreamware does not need it |
 | Wi-Fi keeps dropping, or drops when the screen dims | Step [A10](#a10-fix-wi-fi-and-clock) |
-| "L'ora della PSVITA non è giusta" (The PSVITA clock is wrong) | Correct date and time: step [A10](#a10-fix-wi-fi-and-clock), point 4 |
+| "The PSVITA clock is wrong" | Correct date and time: step [A10](#a10-fix-wi-fi-and-clock), point 4 |
 | The PSVITA starts but something is wrong, or you cannot reach the bubbles | Follow [Start without plugins](#start-without-plugins) |
 | The screen is black or frozen and nothing responds | Follow [Force it off](#force-it-off) |
 | A Sony menu with five entries appears: restart, rebuild the database, format... | It is safe mode: choose **only the first one, the restart**. Read [below](#safe-mode) |

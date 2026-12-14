@@ -7,6 +7,7 @@
  * vita/common/ota_installa_vita.c, con la guardia di ota_percorsi.h. Qui restano:
  *  - ripristina.richiesta (la scrive dwboot): si guarda, si legge e si toglie all'avvio;
  *  - aggiornamento.in_corso: si toglie alla fine, o alla scadenza del guardiano;
+ *  - lingua.txt: si legge;
  *  - versione.txt delle due app: si leggono (il proprio all'avvio, quello di Dreamware nel menu di emergenza).
  * Scrivere, creare e rinominare: niente. Il percorso vero non lo fa mai con gli aiuti ag_*, quindi quegli aiuti non
  * esistono fuori dalle prove (prove.c, SOLO SVILUPPO), che aggiungono anche i loro percorsi (agg_percorso_ok).
@@ -26,12 +27,14 @@
 #define AG_VERSIONE_DREAMWARE "ux0:app/" DW_DREAMWARE_TITLEID "/versione.txt"
 /* la propria versione: mai compilata nei byte dell'eboot.bin (specifica OTA tappa 2, 7a) */
 #define AG_VERSIONE_PROPRIA "ux0:app/" DW_AGG_TITLEID "/versione.txt"
+/* la lingua scelta nel menu di Dreamware (DW_OI_LINGUA di ota_percorsi.h): si legge soltanto */
+#define AG_LINGUA DW_OTA_DIR "/lingua.txt"
 
 /* Guardare (stat) e leggere. */
 static inline bool ag_lettura_ok(const char *p)
 {
 	return p && (strcmp(p, DW_OTA_RIPRISTINA) == 0 || strcmp(p, AG_VERSIONE_DREAMWARE) == 0 ||
-	             strcmp(p, AG_VERSIONE_PROPRIA) == 0);
+	             strcmp(p, AG_VERSIONE_PROPRIA) == 0 || strcmp(p, AG_LINGUA) == 0);
 }
 
 /* Cancellare: solo i due segni. */

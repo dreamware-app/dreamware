@@ -21,6 +21,7 @@ enum { SCE_SYSMODULE_INTERNAL_PAF = 8, SCE_SYSMODULE_INTERNAL_PROMOTER_UTIL = 0x
 
 #define PR_APP "ux0:app/DRMW00002"
 #define PR_ERRORE ((int)0x80870004)
+#define APP_MANCA ((int)0x80870077) /* quello di "non c'è": qui uno qualunque, diverso dagli altri errori */
 
 static struct {
 	bool bolla; /* il sistema conosce l'app: resta anche senza corrente */
@@ -31,6 +32,7 @@ static struct {
 	} ora;
 	int64_t libero;
 	bool rifiuta, rifiuta_dopo; /* errore subito, o come risultato */
+	bool confuso;               /* CheckExist risponde un errore che non dice se l'app c'è */
 	bool muto;                  /* non finisce mai */
 	bool blocca;                /* Dreamware si blocca qui dentro: da lì non fa più niente, come senza corrente */
 	int lento;                  /* GetState a vuoto prima di ogni passo */
@@ -120,7 +122,7 @@ static int scePromoterUtilityCheckExist(const char *titolo, int *x)
 		return PR_ERRORE;
 	PR.controlli++;
 	*x = 0;
-	return PR.bolla ? 0 : PR_ERRORE;
+	return PR.confuso ? PR_ERRORE : PR.bolla ? 0 : APP_MANCA;
 }
 
 static int scePromoterUtilityPromotePkgWithRif(const char *da, int insieme)

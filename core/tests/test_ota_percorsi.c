@@ -111,6 +111,9 @@ TEST(test_oi_guardia)
 		{D "/ricorda.txt", "wdr", ""}, /* solo del client */
 		{D "/ricorda.txt.tmp", "wdr", ""},
 		{D "/ricorda.txt.part", "", ""},
+		{D "/lingua.txt", "wdr", ""}, /* scrive il client; l'altra app la legge da ag_percorsi.h */
+		{D "/lingua.txt.tmp", "wdr", ""},
+		{D "/lingua.txt.part", "", ""},
 		{"ux0:data/dreamware/dwboot.log", "r", "r"},
 		/* mai */
 		{D "/giornale.txt.tmp.tmp", "", ""},

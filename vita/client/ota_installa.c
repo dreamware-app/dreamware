@@ -12,6 +12,7 @@
 #include "ota_rete.h"        /* ricorda.txt e il canale di questa build */
 #include "ota_stato_vita.h"  /* stato della verifica, in sola lettura */
 #include "ota_testi.h"       /* tutte le frasi */
+#include "lingua_vita.h"
 
 #include "dw/https.h" /* dw_clock_now_unix */
 #include "dw/log.h"
@@ -133,7 +134,7 @@ static void messaggio_mostra(void)
 	char t[160];
 	dw_oi_messaggio m = O.msg;
 	O.msg = DW_OI_M_NESSUNO;
-	bool avviso = ott_messaggio(t, sizeof(t), OTT_IT, m, O.versione);
+	bool avviso = ott_messaggio(t, sizeof(t), lng_lingua(), m, O.versione);
 	O.ganci.messaggio(avviso, t);
 	dwi_log("messaggio: %s", t);
 	dw_oi_fs *fs = m == DW_OI_M_AGGIORNATO && O.resta == RESTA_PROVA ? dwi_fs(DW_OI_CLIENT) : NULL;
@@ -492,7 +493,7 @@ static void passo_buttare(void)
 	bool ok = fs && dw_oi_client_scarta_illeggibile(fs, dw_oi_cartelle_psvita(), DW_SERIE, &O.g);
 	dwi_log("giornale illeggibile: %s", ok ? "tolto, con scarico/ e precedente/" : "NON tolto");
 	if (!ok)
-		O.ganci.messaggio(true, ott_testo(OTT_IT, OTT_T_NON_TOLTO));
+		O.ganci.messaggio(true, ott_testo(lng_lingua(), OTT_T_NON_TOLTO));
 }
 
 void dwo_passo_menu(uint64_t ora, uint64_t menu_da, unsigned risvegli, bool bloccato)
@@ -615,7 +616,7 @@ static const char *no(dwo_tipo tipo, dw_ota_avviso avviso, int testo)
 {
 	O.esito.tipo = tipo;
 	O.esito.avviso = avviso;
-	return ott_testo(OTT_IT, testo);
+	return ott_testo(lng_lingua(), testo);
 }
 
 /* pronto.txt per primo: una cartella a metà non deve mai sembrare pronta */
@@ -644,7 +645,7 @@ static const char *a_mano(void)
 /* Dreamware è libero di chiudersi? */
 static const char *occupato(bool installazione)
 {
-	const char *p = O.nel_menu ? O.ganci.occupato(installazione) : ott_testo(OTT_IT, OTT_T_PERCHE_APRE);
+	const char *p = O.nel_menu ? O.ganci.occupato(installazione) : ott_testo(lng_lingua(), OTT_T_PERCHE_APRE);
 	if (p) {
 		O.esito.tipo = DWO_NON_ADESSO;
 		O.esito.avviso = DW_OTA_AV_OCCUPATO;
@@ -1116,7 +1117,7 @@ void dwo_continua(void)
 	if (!O.nel_menu)
 		return;
 	if (!dwo_situazione(&d, NULL, false)) {
-		O.ganci.messaggio(true, ott_testo(OTT_IT, OTT_T_PERCHE_MEMORIA));
+		O.ganci.messaggio(true, ott_testo(lng_lingua(), OTT_T_PERCHE_MEMORIA));
 		return;
 	}
 	switch (dw_ota_scegli(&d).schermata) {

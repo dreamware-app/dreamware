@@ -28,7 +28,8 @@ static void testi(void)
 	static const struct {
 		int id, s, d;
 	} CON_VALORI[] = {{AGM_T_ANCHE_PRECEDENTE, 1, 0}, {AGM_T_TORNARE_DOMANDA, 1, 0}, {AGM_T_FILE, 0, 2},
-	                  {AGM_T_INSTALLATO, 0, 1},       {AGM_T_RIPRISTINATA, 1, 1},    {AGM_T_RIPRISTINATA_RIAVVIO, 1, 1}};
+	                  {AGM_T_INSTALLATO, 0, 1},       {AGM_T_RIPRISTINATA, 1, 1},    {AGM_T_RIPRISTINATA_RIAVVIO, 1, 1},
+	                  {AGM_T_RIAPRO, 0, 1}};
 	/* ogni testo ha i valori che agm_componi gli dà, uguali nelle due lingue e nello stesso ordine */
 	for (int id = 0; id < AGM_T_N; id++) {
 		int vs = 0, vd = 0;

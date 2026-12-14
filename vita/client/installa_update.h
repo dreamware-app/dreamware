@@ -13,7 +13,8 @@
  *
  * Come. I file si scrivono e si rileggono in una cartella di lavoro, poi li mette a posto il sistema (ScePromoterUtil), come
  * quando installa VitaShell. I moduli del sistema si caricano solo per questo e poi si tolgono. Prima di chiamarli si conta un
- * tentativo: se Dreamware si blocca lì dentro, dopo IUP_PROVE_MAX aperture non ci si prova più.
+ * tentativo: se Dreamware si blocca lì dentro, dopo IUP_PROVE_MAX aperture non ci si prova più. Il conto vale per quella copia e per
+ * quell'installazione: chi reinstalla dreamware.vpk riparte da zero.
  *
  * Solo dal thread principale, nel menu, senza un aggiornamento aperto (dwo_scarico_libero) e una volta per apertura. Si prova
  * anche sul PC, con le funzioni Sce finte e i guasti (core/tests/test_installa_update.c).
@@ -44,5 +45,10 @@ bool iup_serve(void);
  * dice all'utente può non essere chiamato mai. */
 iup_esito iup_installa(void (*giro)(void *ctx), void *ctx);
 static inline bool iup_da_dire(iup_esito e) { return e >= IUP_ROVINATA; }
+/* Il sistema non ha risposto (IUP_TEMPO) e può star ancora scrivendo: fino all'uscita niente riavvii proposti da soli. */
+bool iup_in_volo(void);
+#if DW_STRUMENTI
+void iup_chiedi(const char *titolo); /* "appcheck TITOLO" dal PC: il codice del sistema, per APP_MANCA */
+#endif
 
 #endif

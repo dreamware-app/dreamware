@@ -1,0 +1,300 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * Dreamware: testi degli aggiornamenti OTA e delle altre finestre di ota_testi.h. Come si legge: testi_client.h. */
+
+/* S1: le voci del menu e i sottotitoli (dw_ota_sottotitolo): %s = versione installata, poi quella nuova */
+X(OTT_T_AGGIORNAMENTI, VOCE, "Aggiornamenti", "Updates") /* anche titolo della ricerca (S3) */
+ANCHE(OTT_T_AGGIORNAMENTI, TITOLO)
+X(OTT_T_SOTTO_VERSIONE, SOTTO, "Versione %s", "Version %s")
+ESEMPIO(OTT_T_SOTTO_VERSIONE, "99.99", "99.99")
+X(OTT_T_SOTTO_CERCA, SOTTO, "Versione %s · cerca la versione nuova", "Version %s · check for a new version")
+ESEMPIO(OTT_T_SOTTO_CERCA, "99.99", "99.99")
+X(OTT_T_SOTTO_RECENTE, SOTTO, "Versione %s · è la più recente", "Version %s · up to date")
+ESEMPIO(OTT_T_SOTTO_RECENTE, "99.99", "99.99")
+X(OTT_T_SOTTO_DISPONIBILE, SOTTO, "Versione %s · disponibile la %s", "Version %s · %s is available")
+ESEMPIO(OTT_T_SOTTO_DISPONIBILE, "99.99|99.99", "99.99|99.99")
+X(OTT_T_SOTTO_PRONTA, SOTTO, "Versione %s · la %s è pronta da installare", "Version %s · %s is ready to install")
+ESEMPIO(OTT_T_SOTTO_PRONTA, "99.99|99.99", "99.99|99.99")
+X(OTT_T_SOTTO_PRONTA_SENZA, SOTTO, "Versione %s · aggiornamento pronto da installare", "Version %s · update ready to install") /* la versione pronta non si sa ancora (dw_ota_scelta.versione vuota) */
+ESEMPIO(OTT_T_SOTTO_PRONTA_SENZA, "99.99", "99.99")
+X(OTT_T_SOTTO_IN_PROVA, SOTTO, "Versione %s · installata da poco", "Version %s · recently installed")
+ESEMPIO(OTT_T_SOTTO_IN_PROVA, "99.99", "99.99")
+X(OTT_T_SOTTO_NON_FINITO, SOTTO, "Versione %s · aggiornamento non finito", "Version %s · update not finished")
+ESEMPIO(OTT_T_SOTTO_NON_FINITO, "99.99", "99.99")
+X(OTT_T_SOTTO_INTERVENTO, SOTTO, "Versione %s · serve il tuo intervento", "Version %s · your action is needed")
+ESEMPIO(OTT_T_SOTTO_INTERVENTO, "99.99", "99.99")
+X(OTT_T_SOTTO_TOLTA, SOTTO, "Versione %s · la %s è stata tolta", "Version %s · %s was removed")
+ESEMPIO(OTT_T_SOTTO_TOLTA, "99.99|99.99", "99.99|99.99")
+X(OTT_T_AUTO, VOCE, "Controllo automatico", "Automatic check")
+X(OTT_T_AUTO_SI, SOTTO, "Sì: una volta al giorno, solo nel menu", "On: once a day, only in the menu")
+X(OTT_T_AUTO_NO, SOTTO, "No: solo quando lo chiedi tu", "Off: only when you ask")
+
+/* S2: la finestra principale; pulsanti (dw_ota_pulsante), poi titolo e righe di ogni schermata */
+X(OTT_T_HO_CAPITO, PULS3, "Ho capito", "OK")
+X(OTT_T_CERCA_ORA, PULS3, "Cerca ora", "Check now")
+X(OTT_T_AGGIORNA, PULS3, "Aggiorna", "Update")
+X(OTT_T_RIPRENDI, PULS3, "Riprendi", "Resume")
+X(OTT_T_INSTALLA_ORA, PULS3, "Installa ora", "Install now")
+X(OTT_T_RIPROVA, PULS3, "Riprova", "Try again")
+X(OTT_T_RIMETTI, PULS3, "Rimetti", "Install again")
+X(OTT_T_APRI, PULS, "Apri", "Open")
+X(OTT_T_TOGLI, PULS, "Togli", "Remove")
+X(OTT_T_TORNA, PULS3, "Torna alla %s", "Go back to %s") /* %s: la versione precedente */
+ESEMPIO(OTT_T_TORNA, "99.99", "99.99")
+X(OTT_T_CHIUDI, PULS3, "Chiudi", "Close")
+X(OTT_T_PIU_TARDI, PULS3, "Più tardi", "Later")
+X(OTT_T_ANNULLA, PULS, "Annulla", "Cancel") /* questi tre non sono in dw_ota_pulsante */
+X(OTT_T_SCARICA, PULS, "Scarica", "Download")
+X(OTT_T_SCARICA_DI_NUOVO, PULS, "Scarica di nuovo", "Download again")
+X(OTT_T_DREAMWARE, TITOLO, "Dreamware %s", "Dreamware %s") /* titolo: %s versione (S2 quella installata, S4 quella nuova) */
+ESEMPIO(OTT_T_DREAMWARE, "99.99", "99.99")
+X(OTT_T_A_1, RIGA, "Gli aggiornamenti via Internet non ci sono ancora.", "Updates over the Internet aren't available yet.")
+X(OTT_T_A_2, RIGA, "Per ora si reinstalla il VPK (guida nel README).", "For now, reinstall the VPK (see the README).")
+X(OTT_T_B_1, RIGA, "Guarda se c'è una versione nuova.", "Check if there's a new version.")
+X(OTT_T_B2_1, RIGA, "Hai già la versione più recente.", "You already have the latest version.")
+X(OTT_T_C_1, RIGA, "È disponibile la %s.", "Version %s is available.") /* %s, anche D */
+ESEMPIO(OTT_T_C_1, "99.99", "99.99")
+X(OTT_T_D_2, RIGA, "Il download riprende da dove era arrivato.", "The download resumes where it left off.")
+X(OTT_T_E_1, RIGA, "La %s è pronta da installare.", "Version %s is ready to install.") /* %s */
+ESEMPIO(OTT_T_E_1, "99.99", "99.99")
+X(OTT_T_E_2, RIGA, "Dreamware si chiude e la PSVITA si riavvia da sola.", "Dreamware closes and the PSVITA restarts by itself.")
+X(OTT_T_F_1, RIGA, "Questa versione è installata da poco.", "This version was installed recently.")
+X(OTT_T_F_2, RIGA, "Se qualcosa non va puoi tornare alla %s.", "If something is wrong you can go back to %s.") /* %s: la versione precedente */
+ESEMPIO(OTT_T_F_2, "99.99", "99.99")
+X(OTT_T_G_TITOLO, TITOLO, "Aggiornamento non finito", "Update not finished") /* finestra di main.c: anche dalla 2ª apertura con un plugin non visto */
+X(OTT_T_G_1, RIGA, "Apri Dreamware Update per finirlo", "Open Dreamware Update to finish it")
+X(OTT_T_G_2, RIGA, "o tornare alla versione precedente.", "or go back to the previous version.")
+X(OTT_T_I_1, RIGA, "Sto finendo l'aggiornamento di prima.", "Finishing the previous update.")
+X(OTT_T_I_2, RIGA, "Riprova fra qualche secondo.", "Try again in a few seconds.")
+X(OTT_T_I2_1, RIGA, "L'aggiornamento di prima non è ancora chiuso.", "The previous update isn't closed yet.")
+X(OTT_T_I2_2, RIGA, "Se la scheda di memoria è piena libera spazio, poi riprova.", "If the memory card is full, free up space, then try again.")
+X(OTT_T_L_1, RIGA, "Dreamware Update, l'app che installa, manca o è rovinata.", "Dreamware Update, the app that installs, is missing or damaged.")
+X(OTT_T_L_2, RIGA, "Reinstallala dal suo VPK (guida nel README).", "Reinstall it from its VPK (see the README).")
+X(OTT_T_M_1, RIGA, "La %s non ha funzionato su questa PSVITA.", "Version %s didn't work on this PSVITA.") /* %s */
+ESEMPIO(OTT_T_M_1, "99.99", "99.99")
+X(OTT_T_M_2, RIGA, "Puoi riprovarla, o aspettare la prossima.", "You can try it again, or wait for the next one.")
+X(OTT_T_M2_1, RIGA, "Dalla %s sei tornato indietro tu.", "You went back from version %s yourself.") /* %s */
+ESEMPIO(OTT_T_M2_1, "99.99", "99.99")
+X(OTT_T_M2_2, RIGA, "Se vuoi la puoi rimettere.", "You can install it again if you want.")
+X(OTT_T_N_TITOLO, TITOLO, "Aggiornamento non riconosciuto", "Unrecognized update") /* finestra di main.c */
+X(OTT_T_N_1, RIGA, "I dati dell'ultimo aggiornamento non si leggono più.", "The data of the last update can no longer be read.")
+X(OTT_T_N_2, RIGA, "Vuoi toglierli? Dreamware e i tuoi dati non cambiano.", "Remove it? Dreamware and your data won't change.")
+X(OTT_T_N2_1, RIGA, "I dati dell'ultimo aggiornamento non si leggono.", "The data of the last update can't be read.")
+X(OTT_T_N2_2, RIGA, "Reinstalla Dreamware dal VPK (guida nel README).", "Reinstall Dreamware from the VPK (see the README).")
+
+/* S3: ricerca (titolo OTT_T_AGGIORNAMENTI, pulsante OTT_T_ANNULLA) */
+X(OTT_T_CERCO, RIGA, "Cerco una versione nuova...", "Checking for a new version...")
+X(OTT_T_ANNULLO, RIGA, "Annullo...", "Canceling...") /* anche S5 */
+
+/* S4: novità */
+X(OTT_T_NOVITA_RIGA, RIGA, "Hai la %s · %s MB da scaricare", "Installed: %s · %s MB to download") /* %s versione installata, %s MB */
+ESEMPIO(OTT_T_NOVITA_RIGA, "99.99|99,9", "99.99|99.9")
+X(OTT_T_NOVITA_VUOTE, PAGINA, "Miglioramenti e correzioni.", "Improvements and fixes.")
+X(OTT_T_NOVITA_RITIRATA, PAGINA, "La versione che hai ha un problema: conviene aggiornare.", "Your version has a problem: updating is recommended.") /* colore d'avviso, come quella sotto */
+X(OTT_T_NOVITA_DELICATA, PAGINA, "Cambia anche un componente di sistema: prima di installare leggerai un avviso.", "It also changes a system component: read the notice before installing.")
+
+/* S5: download */
+X(OTT_T_SCARICO, TITOLO, "Scarico Dreamware %s", "Downloading Dreamware %s") /* titolo, %s */
+ESEMPIO(OTT_T_SCARICO, "99.99", "99.99")
+X(OTT_T_SCARICO_RIGA, RIGA, "%s di %s MB · file %d di %d", "%s of %s MB · file %d of %d") /* %s di %s MB, file %d di %d */
+ESEMPIO(OTT_T_SCARICO_RIGA, "99,9|99,9|9|9", "99.9|99.9|9|9")
+X(OTT_T_SCARICO_SECONDI, RIGA, "circa %d secondi", "about %d seconds") /* %d */
+ESEMPIO(OTT_T_SCARICO_SECONDI, "90", "90")
+X(OTT_T_SCARICO_MINUTI, RIGA, "circa %d minuti", "about %d minutes") /* %d, sempre da 2 in su */
+ESEMPIO(OTT_T_SCARICO_MINUTI, "10", "10")
+X(OTT_T_SCARICO_CONTROLLO, RIGA, "Controllo i file...", "Checking the files...")
+X(OTT_T_SCARICO_RIPROVO, RIGA, "Connessione persa: riprovo (%d di %d)", "Connection lost: retrying (%d of %d)") /* %d di %d */
+ESEMPIO(OTT_T_SCARICO_RIPROVO, "3|3", "3|3")
+
+/* S6: preparazione. S7: ritorno indietro */
+X(OTT_T_PREPARO, TITOLO, "Preparo l'installazione", "Preparing the installation")
+X(OTT_T_NON_SPEGNERE, RIGA, "Non spegnere la PSVITA.", "Do not turn off the PSVITA.")
+X(OTT_T_ASPETTA, RIGA, "Ancora qualche secondo...", "A few more seconds...")
+X(OTT_T_TORNARE, TITOLO, "Tornare alla versione %s?", "Go back to version %s?") /* %s */
+ESEMPIO(OTT_T_TORNARE, "99.99", "99.99")
+X(OTT_T_TORNARE_1, RIGA, "I tuoi dati e le PS5 registrate restano.", "Your data and registered PS5 consoles stay.") /* come AGM_T_TORNARE_RIGA di vita/aggiorna/menu_logica.h */
+X(OTT_T_TORNARE_1_PERDE, RIGA, "Dovrai registrare di nuovo le PS5 e rifare l'accesso PSN.", "You'll have to register your PS5 and sign in to PSN again.") /* quella versione non legge i dati cifrati; come AGM_T_TORNARE_PERDE */
+X(OTT_T_TORNARE_2, RIGA, "Dreamware si chiude e si riapre da solo.", "Dreamware closes and reopens by itself.")
+X(OTT_T_TORNARE_2_RIAVVIO, RIGA, "Dreamware si chiude e la PSVITA si riavvia da sola.", "Dreamware closes and the PSVITA restarts by itself.") /* fra i file c'è un plugin */
+X(OTT_T_RIPRISTINA, PULS, "Ripristina", "Restore")
+X(OTT_T_TORNO, TITOLO, "Torno alla versione %s", "Going back to version %s") /* titolo dell'attesa, %s */
+ESEMPIO(OTT_T_TORNO, "99.99", "99.99")
+
+/* S8: messaggi al centro. I primi tre della tappa 6, gli altri quelli di dw_oi_messaggio */
+X(OTT_T_MSG_DISPONIBILE, CENTRO, "È disponibile Dreamware %s: la trovi in Dreamware > Aggiornamenti.", "Dreamware %s is available: find it in Dreamware > Updates.") /* %s */
+ESEMPIO(OTT_T_MSG_DISPONIBILE, "99.99", "99.99")
+X(OTT_T_MSG_RITIRATA, CENTRO, "Dreamware %s ha un problema: aggiornalo da Dreamware > Aggiornamenti.", "Dreamware %s has a problem: update it from Dreamware > Updates.") /* %s installata; colore d'avviso */
+ESEMPIO(OTT_T_MSG_RITIRATA, "99.99", "99.99")
+X(OTT_T_MSG_ANNULLATO, CENTRO, "Download annullato: la prossima volta riprende da qui.", "Download canceled: next time it resumes from here.")
+X(OTT_T_MSG_AGGIORNATO, CENTRO, "Dreamware aggiornato alla versione %s.", "Dreamware updated to version %s.") /* %s */
+ESEMPIO(OTT_T_MSG_AGGIORNATO, "99.99", "99.99")
+X(OTT_T_MSG_TORNATO_GUASTO, CENTRO, "Aggiornamento non riuscito: Dreamware è tornato alla versione %s. I tuoi dati sono al sicuro.", "Update failed: Dreamware went back to version %s. Your data is safe.") /* %s */
+ESEMPIO(OTT_T_MSG_TORNATO_GUASTO, "99.99", "99.99")
+X(OTT_T_MSG_TORNATO_MANO, CENTRO, "Dreamware è tornato alla versione %s.", "Dreamware went back to version %s.") /* %s */
+ESEMPIO(OTT_T_MSG_TORNATO_MANO, "99.99", "99.99")
+X(OTT_T_MSG_RIMASTO, CENTRO, "Aggiornamento non riuscito: Dreamware è rimasto alla versione %s.", "Update failed: Dreamware is still at version %s.") /* %s */
+ESEMPIO(OTT_T_MSG_RIMASTO, "99.99", "99.99")
+X(OTT_T_MSG_INTERROTTO, CENTRO, "Aggiornamento interrotto: niente è cambiato.", "Update interrupted: nothing has changed.")
+X(OTT_T_MSG_NON_RIUSCITO, CENTRO, "Aggiornamento non riuscito: niente è cambiato.", "Update failed: nothing has changed.") /* anche dwo_installa */
+X(OTT_T_MSG_NON_VALIDO, CENTRO, "Aggiornamento non valido: niente è stato cambiato.", "Invalid update: nothing was changed.") /* anche dwo_installa */
+X(OTT_T_MSG_PIENA, CENTRO, "Scheda di memoria piena: aggiornamento fermo.", "Memory card full: update stopped.") /* anche dwo_installa */
+X(OTT_T_MSG_REINSTALLA, CENTRO, "Reinstalla Dreamware Update (guida nel README).", "Reinstall Dreamware Update (see the README).") /* anche dwo_installa e dwo_ripristina */
+X(OTT_T_MSG_SENZA_RITORNO, CENTRO, "Nessuna versione precedente. Se Dreamware dà problemi reinstalla il VPK (guida nel README).", "No previous version. If Dreamware has problems, reinstall the VPK (see the README).")
+X(OTT_T_MSG_RIAVVIA, CENTRO, "Riavvia la PSVITA per completare l'aggiornamento.", "Restart the PSVITA to complete the update.") /* anche riga 1 della schermata F con un plugin non ancora visto */
+ANCHE(OTT_T_MSG_RIAVVIA, RIGA)
+
+/* S9: riprova del tasto PS */
+X(OTT_T_PS_VOCE, VOCE, "Tasto PS", "PS button")
+X(OTT_T_PS_SOTTO, SOTTO, "Spento dopo un blocco: {X} per riprovare", "Off after a freeze: {X} to try again")
+X(OTT_T_PS_TITOLO, TITOLO, "Riprovare il tasto PS?", "Try the PS button again?")
+X(OTT_T_PS_1, RIGA, "L'ultima volta la PSVITA si era bloccata caricandolo.", "Last time the PSVITA froze while loading it.")
+X(OTT_T_PS_2, RIGA, "Se succede ancora riaccendila: il tasto PS resterà spento.", "If it happens again, turn it back on: the PS button will stay off.")
+X(OTT_T_PS_BENE, POPUP, "Il tasto PS funziona di nuovo.", "The PS button works again.") /* com'è andata */
+X(OTT_T_PS_MALE, POPUP, "Tasto PS disattivato: il plugin ha dato problemi (in gioco usa Start+Select)", "PS button off: the plugin had problems (in-game use Start+Select)")
+
+/* sezione 7 (dw_ota_avviso): titoli e righe */
+X(OTT_T_WIFI, TITOLO, "Wi-Fi non collegato", "Wi-Fi not connected")
+X(OTT_T_WIFI_1, RIGA, "Collegalo da PSVITA > Impostazioni della PSVITA,", "Connect it in PSVITA > PSVITA settings,")
+X(OTT_T_WIFI_2, RIGA, "poi cerca di nuovo gli aggiornamenti.", "then check for updates again.")
+X(OTT_T_ORA, TITOLO, "L'ora della PSVITA non è giusta", "The PSVITA clock is wrong")
+X(OTT_T_ORA_1, RIGA, "Correggila in PSVITA > Impostazioni della PSVITA > Data e ora,", "Fix it in PSVITA > PSVITA settings > Date & Time,")
+X(OTT_T_ORA_2, RIGA, "poi riprova (se l'ora è giusta reinstalla il VPK: guida nel README).", "then try again (if the clock is right, reinstall the VPK: see the README).")
+X(OTT_T_SERVER, TITOLO, "Server non verificato", "Server not verified")
+X(OTT_T_SERVER_1, RIGA, "Prova un'altra rete (in hotel o al bar serve prima l'accesso dal browser).", "Try another network (in hotels or cafes, sign in from the browser first).")
+X(OTT_T_SERVER_2, RIGA, "Se succede ovunque reinstalla il VPK (guida nel README).", "If it happens everywhere, reinstall the VPK (see the README).")
+X(OTT_T_CONNESSIONE, TITOLO, "Connessione non riuscita", "Connection failed")
+X(OTT_T_CONNESSIONE_1, RIGA, "Controlla che questa rete Wi-Fi abbia Internet, poi riprova.", "Check that this Wi-Fi network has Internet access, then try again.")
+X(OTT_T_RISPOSTA, TITOLO, "Risposta inattesa del server", "Unexpected server response")
+X(OTT_T_RISPOSTA_1, RIGA, "Riprova più tardi.", "Try again later.")
+X(OTT_T_NON_AUTENTICO, TITOLO, "Aggiornamento non autentico", "Update not authentic")
+X(OTT_T_NON_AUTENTICO_1, RIGA, "Non è stato scaricato niente. Riprova più tardi.", "Nothing was downloaded. Try again later.")
+X(OTT_T_PER_GIORNI, RIGA, "Se succede per giorni reinstalla il VPK (guida nel README).", "If it goes on for days, reinstall the VPK (see the README).") /* riga 2 delle due sopra: può essere questa versione a non capire più il server o la chiave */
+X(OTT_T_NIENTE_DI_NUOVO, TITOLO, "Nessuna versione nuova", "No new version")
+X(OTT_T_NIENTE_DI_NUOVO_1, RIGA, "Non c'è niente da installare.", "There's nothing to install.")
+X(OTT_T_A_MANO, TITOLO, "Da installare a mano", "Manual installation needed")
+X(OTT_T_A_MANO_1, RIGA, "Questa versione non si può installare da qui:", "This version can't be installed from here:")
+X(OTT_T_A_MANO_2, RIGA, "reinstalla Dreamware dal VPK (guida nel README).", "reinstall Dreamware from the VPK (see the README).")
+X(OTT_T_BATTERIA, TITOLO, "Batteria scarica", "Low battery")
+X(OTT_T_BATTERIA_1, RIGA, "Collega il caricatore o ricarica la PSVITA almeno al 50%.", "Connect the charger, or charge the PSVITA to at least 50%.")
+X(OTT_T_SPAZIO, TITOLO, "Spazio insufficiente", "Not enough space")
+X(OTT_T_SPAZIO_1, RIGA, "Servono %d MB liberi sulla scheda di memoria: ce ne sono %d.", "%d MB of free space needed on the memory card: %d MB available.") /* %d servono, %d ce ne sono */
+ESEMPIO(OTT_T_SPAZIO_1, "99|99", "99|99")
+X(OTT_T_PIENA, TITOLO, "Scheda di memoria piena", "Memory card full")
+X(OTT_T_PIENA_1, RIGA, "Libera spazio: il download riprende da dove era arrivato.", "Free up space: the download resumes where it left off.")
+X(OTT_T_SCHEDA, TITOLO, "Errore della scheda di memoria", "Memory card error")
+X(OTT_T_SCHEDA_1, RIGA, "Riprova. Se succede ancora, riavvia la PSVITA.", "Try again. If it happens again, restart the PSVITA.")
+X(OTT_T_INTERROTTO, TITOLO, "Download interrotto", "Download interrupted")
+X(OTT_T_INTERROTTO_1, RIGA, "Quello che è arrivato resta: si riprende da lì.", "What has arrived is kept: it resumes from there.")
+X(OTT_T_ROVINATO, TITOLO, "File scaricato rovinato", "Downloaded file damaged")
+X(OTT_T_ROVINATO_1, RIGA, "Non è stato installato niente.", "Nothing was installed.")
+X(OTT_T_RISCARICA, TITOLO, "Da scaricare di nuovo", "Download it again")
+X(OTT_T_RISCARICA_1, RIGA, "L'aggiornamento scaricato non è più intero.", "The downloaded update is no longer complete.")
+X(OTT_T_RIAVVIA, TITOLO, "Riavvia la PSVITA", "Restart the PSVITA") /* tre cause, lo stesso titolo */
+X(OTT_T_RIAVVIA_AGG, RIGA, "Dreamware Update è ancora aperta: riavvia e riprova.", "Dreamware Update is still open: restart and try again.")
+X(OTT_T_RIAVVIA_DWBOOT, RIGA, "Il plugin d'avvio non è pronto: riavvia e riprova.", "The startup plugin isn't ready: restart and try again.")
+X(OTT_T_RIAVVIA_MEMORIA, RIGA, "Memoria insufficiente: riavvia e riprova.", "Not enough memory: restart and try again.")
+X(OTT_T_DA_FINIRE, TITOLO, "Installazione da finire", "Installation to finish") /* plugin d'avvio mai partito: titolo, OTT_T_PERCHE_DWBOOT_MAI e questa */
+X(OTT_T_DA_FINIRE_2, RIGA, "Se l'hai già attivata, riavvia la PSVITA e riprova.", "If it's already on, restart the PSVITA and try again.")
+X(OTT_T_NON_RIUSCITO, TITOLO, "Aggiornamento non riuscito", "Update failed")
+X(OTT_T_NON_RIUSCITO_1, RIGA, "Niente è cambiato. Riprova.", "Nothing has changed. Try again.")
+X(OTT_T_OCCUPATO, TITOLO, "Dreamware è occupato", "Dreamware is busy")
+X(OTT_T_OCCUPATO_1, RIGA, "Riprova fra un minuto.", "Try again in a minute.")
+X(OTT_T_SENZA_PRECEDENTE, TITOLO, "Nessuna versione precedente", "No previous version")
+X(OTT_T_SENZA_PRECEDENTE_1, RIGA, "Non c'è più sulla scheda di memoria.", "It's no longer on the memory card.")
+
+/* frasi della tappa 4: perché non si può installare o tornare indietro (vita/client/ota_installa.c) */
+X(OTT_T_PERCHE_APRE, CENTRO, "Dreamware si sta ancora aprendo.", "Dreamware is still opening.") /* Dreamware non è ancora nel menu */
+X(OTT_T_PERCHE_MEMORIA, CENTRO, "Memoria insufficiente: riavvia la PSVITA e riprova.", "Not enough memory: restart the PSVITA and try again.")
+X(OTT_T_PERCHE_NIENTE, CENTRO, "Nessun aggiornamento pronto da installare.", "No update ready to install.") /* manca pronto.txt */
+X(OTT_T_PERCHE_LETTURA, CENTRO, "Errore di lettura della scheda di memoria: riprova.", "Memory card read error: try again.")
+X(OTT_T_PERCHE_APERTO, CENTRO, "C'è già un aggiornamento a metà: prima va finito o annullato.", "An update is already in progress: finish or cancel it first.") /* R8: un aggiornamento da finire */
+X(OTT_T_PERCHE_CHIUDI_AGG, CENTRO, "Chiudi Dreamware Update e riprova.", "Close Dreamware Update and try again.")
+X(OTT_T_PERCHE_DWBOOT, CENTRO, "Il plugin d'avvio non è pronto: riavvia la PSVITA e riprova.", "The startup plugin isn't ready: restart the PSVITA and try again.")
+X(OTT_T_PERCHE_DWBOOT_MAI, CENTRO, "Per aggiornare attiva Dreamware > Apertura automatica.", "To update, turn on Dreamware > Automatic start.") /* anche riga 1 di DW_OTA_AV_DWBOOT_MAI */
+ANCHE(OTT_T_PERCHE_DWBOOT_MAI, RIGA)
+X(OTT_T_PERCHE_BATTERIA, CENTRO, "Batteria scarica: collega il caricatore o ricarica la PSVITA almeno al 50%.", "Low battery: connect the charger, or charge the PSVITA to at least 50%.")
+X(OTT_T_PERCHE_ROVINATO, CENTRO, "L'aggiornamento scaricato non è più intero: va scaricato di nuovo.", "The downloaded update is no longer complete: download it again.")
+X(OTT_T_PERCHE_PIENA, CENTRO, "Scheda di memoria piena: libera spazio e riprova.", "Memory card full: free up space and try again.") /* prima delle copie; mentre scrive è OTT_T_MSG_PIENA */
+X(OTT_T_PERCHE_PRECEDENTE, CENTRO, "Nessuna versione precedente sulla scheda di memoria.", "No previous version on the memory card.")
+X(OTT_T_NON_TOLTO, CENTRO, "Non riuscito: riapri Dreamware e riprova.", "Didn't work: reopen Dreamware and try again.") /* "Togli" non è riuscito */
+/* ... e perché Dreamware è occupato (ota_occupato in vita/client/main.c) */
+X(OTT_T_OCC_PARTITA, CENTRO, "Partita in corso: riprova alla fine.", "Session in progress: try again when it ends.")
+X(OTT_T_OCC_REGISTRA, CENTRO, "Registrazione di una PS5 in corso: riprova fra poco.", "Registering a PS5: try again shortly.")
+X(OTT_T_OCC_PSN, CENTRO, "Accesso PSN in corso: riprova fra un minuto.", "PSN sign-in in progress: try again in a minute.")
+X(OTT_T_OCC_PROVA, CENTRO, "Prova di sviluppo in corso: riprova fra poco.", "Development test in progress: try again shortly.") /* solo sviluppo */
+X(OTT_T_OCC_POCO, CENTRO, "Dreamware è aperto da poco: riprova fra mezzo minuto.", "Dreamware has just opened: try again in half a minute.")
+
+/* Dreamware > Licenza */
+X(OTT_T_LICENZA, VOCE, "Licenza", "License") /* voce del menu e titolo */
+ANCHE(OTT_T_LICENZA, TITOLO)
+X(OTT_T_LIC_SOTTO, SOTTO, "AGPL-3.0, codice libero", "AGPL-3.0, free software")
+X(OTT_T_LIC_RIGA, RIGA, "Dreamware %s · AGPL-3.0", "Dreamware %s · AGPL-3.0") /* %s = DW_VERSIONE */
+ESEMPIO(OTT_T_LIC_RIGA, "99.99", "99.99")
+X(OTT_T_LIC_LIBERO, PAGINA, "Dreamware è software libero con licenza GNU AGPL, versione 3: puoi usarlo, copiarlo, modificarlo e ridistribuirlo alle condizioni di quella licenza.", "Dreamware is free software under the GNU AGPL license, version 3: you can use, copy, modify and redistribute it under the terms of that license.")
+X(OTT_T_LIC_GARANZIA, PAGINA, "Viene dato senza nessuna garanzia.", "It comes without any warranty.")
+X(OTT_T_LIC_CODICE, PAGINA, "Il codice sorgente: %s", "Source code: %s") /* %s = dw_ota_canale_repo del canale stabile; senza, il paragrafo non c'è */
+ESEMPIO(OTT_T_LIC_CODICE, "github.com/dreamware-app/dreamware", "github.com/dreamware-app/dreamware")
+X(OTT_T_LIC_TESTI, PAGINA, "I testi della licenza, e quelli dei componenti di altri, sono sulla scheda di memoria: con VitaShell apri ux0:app/DRMW00001/licenses", "The license texts, including those of third-party components, are on the memory card: with VitaShell open ux0:app/DRMW00001/licenses")
+X(OTT_T_LIC_SONY, PAGINA, "Dreamware è un progetto indipendente: non è fatto, approvato o sostenuto da Sony, e non è affiliato a Sony.", "Dreamware is an independent project: it is not made, approved or supported by Sony, and it is not affiliated with Sony.")
+
+/* Dreamware > Apertura automatica: la voce, i sottotitoli secondo avv_stato, le finestre */
+X(OTT_T_AP_VOCE, VOCE, "Apertura automatica", "Automatic start")
+X(OTT_T_AP_SOTTO_NO, SOTTO, "No: {X} per attivarla", "Off: {X} to turn it on")
+X(OTT_T_AP_SOTTO_RIAVVIA, SOTTO, "Riavvia la PSVITA per finire", "Restart the PSVITA to finish")
+X(OTT_T_AP_SOTTO_A_MANO, SOTTO, "Da attivare a mano: {X} per sapere perché", "Must be turned on by hand: {X} to see why")
+X(OTT_T_AP_CHIEDE, TITOLO, "Attivare l'apertura automatica?", "Turn on automatic start?") /* titolo, anche alla prima apertura */
+X(OTT_T_AP_CHIEDE_1, RIGA, "La PSVITA si accende direttamente su Dreamware,", "The PSVITA turns on straight into Dreamware,")
+X(OTT_T_AP_CHIEDE_2, RIGA, "e puoi ricevere gli aggiornamenti.", "and you can receive updates.")
+X(OTT_T_AP_ATTIVA, PULS, "Attiva", "Turn on")
+X(OTT_T_AP_NON_ORA, PULS, "Non ora", "Not now")
+X(OTT_T_AP_FATTA, TITOLO, "Apertura automatica attivata", "Automatic start is on") /* titolo */
+X(OTT_T_AP_FATTA_1, RIGA, "Riavvia la PSVITA per finire.", "Restart the PSVITA to finish.")
+X(OTT_T_AP_FATTA_2, RIGA, "Se l'hai già riavviata e non parte: guida, parte D.", "If you already restarted and it doesn't work: guide, part D.") /* solo se la riga c'era già: forse un riavvio non è bastato */
+X(OTT_T_AP_RIAVVIA, PULS, "Riavvia ora", "Restart now")
+X(OTT_T_AP_NO, TITOLO, "Apertura automatica non attivata", "Automatic start not turned on") /* titolo, poi il perché (avv_esito) */
+X(OTT_T_AP_NO_MANCA, RIGA, "Non trovo config.txt, il file con l'elenco dei plugin.", "I can't find config.txt, the file with the plugin list.")
+X(OTT_T_AP_NO_STRANO, RIGA, "config.txt ha qualcosa di insolito: non l'ho toccato.", "config.txt has something unusual: I didn't touch it.")
+X(OTT_T_AP_NO_LETTURA, RIGA, "Non riesco a leggere config.txt: non l'ho toccato.", "I can't read config.txt: I didn't touch it.")
+X(OTT_T_AP_NO_COPIA, RIGA, "Non riesco a fare una copia di config.txt: non l'ho toccato.", "I can't make a copy of config.txt: I didn't touch it.")
+X(OTT_T_AP_NO_SCRITTURA, RIGA, "Scrittura non riuscita, ma config.txt non è rovinato.", "Writing failed, but config.txt isn't damaged.")
+X(OTT_T_AP_NO_ROVINATO, RIGA, "Scrittura non riuscita, e config.txt può essere rovinato.", "Writing failed, and config.txt may be damaged.")
+X(OTT_T_AP_A_MANO, RIGA, "Puoi farlo a mano: guida, parte D.", "You can do it by hand: guide, part D.") /* riga 2 */
+X(OTT_T_AP_RIMETTI, RIGA, "Con VitaShell rimetti la copia: config.txt.dreamware.", "With VitaShell put the copy back: config.txt.dreamware.") /* riga 2 con AVV_ROVINATO */
+
+/* Dreamware > Blocco della PSVITA: la schermata di blocco di Sony che dwboot non è riuscito a togliere (dwboot_blocco.h) */
+X(OTT_T_BL_VOCE, VOCE, "Blocco della PSVITA", "PSVITA lock screen")
+X(OTT_T_BL_SOTTO_NO, SOTTO, "Non sono riuscito a toglierlo: {X} per riprovare", "I couldn't remove it: {X} to try again")
+X(OTT_T_BL_SOTTO_ASPETTA, SOTTO, "Riavvia la PSVITA per riprovare", "Restart the PSVITA to try again")
+X(OTT_T_BL_RIPROVA, TITOLO, "Riprovare a togliere il blocco?", "Try removing the lock screen?") /* titolo */
+X(OTT_T_BL_RIPROVA_1, RIGA, "L'accensione non finiva, e l'ho lasciato.", "Startup wasn't finishing, so I left it in place.")
+X(OTT_T_BL_RIPROVA_2, RIGA, "Se succede ancora, lo lascio di nuovo.", "If it happens again, I'll leave it in place again.")
+X(OTT_T_BL_RIPROVA_X, PULS, "Riprova", "Try again")
+X(OTT_T_BL_FATTO, TITOLO, "Vale dal prossimo riavvio", "Takes effect at the next restart") /* titolo */
+
+/* Dreamware Update installata da Dreamware (installa_update.h): l'attesa alla prima apertura, e la finestra se non riesce */
+X(OTT_T_UP_PREPARO, TITOLO, "Preparo Dreamware...", "Getting Dreamware ready...") /* titolo; sotto OTT_T_NON_SPEGNERE */
+X(OTT_T_UP_NO, TITOLO, "Dreamware Update non installata", "Dreamware Update not installed") /* titolo */
+X(OTT_T_UP_SERVE, RIGA, "Serve solo per gli aggiornamenti: puoi giocare lo stesso.", "It's only needed for updates: you can play anyway.")
+X(OTT_T_UP_PIENA, RIGA, "Scheda di memoria piena: libera spazio e riapri Dreamware.", "Memory card full: free up space and reopen Dreamware.")
+X(OTT_T_UP_A_MANO, RIGA, "Installa dreamware-update.vpk con VitaShell (guida nel README).", "Install dreamware-update.vpk with VitaShell (see the README).")
+
+/* avviso "Aggiornamento delicato" (6.3); inglese già deciso insieme all'italiano (tappa 5, sezione 10) */
+X(OTT_T_DEL_TITOLO, TITOLO, "Aggiornamento delicato", "Sensitive update")
+X(OTT_T_DEL_DWPS, PAGINA, "Questo aggiornamento cambia anche il tasto PS di Dreamware.", "This update also changes Dreamware's PS button.") /* la prima riga, secondo i file */
+X(OTT_T_DEL_DWBOOT, PAGINA, "Questo aggiornamento cambia anche l'apertura all'accensione di Dreamware.", "This update also changes Dreamware's opening at power-on.")
+X(OTT_T_DEL_TUTTI, PAGINA, "Questo aggiornamento cambia anche il tasto PS e l'apertura all'accensione di Dreamware.", "This update also changes Dreamware's PS button and opening at power-on.")
+X(OTT_T_DEL_SONY, PAGINA, "- Il software di sistema Sony non viene toccato.", "- Sony's system software is not touched.")
+X(OTT_T_DEL_CARICA, PAGINA, "- Tieni la PSVITA in carica e non spegnerla durante l'installazione.", "- Keep the PSVITA charging and do not turn it off during the installation.")
+X(OTT_T_DEL_STORTO, PAGINA, "- Se qualcosa va storto la PSVITA può bloccarsi o spegnersi, anche in partita. Di solito dopo uno o due blocchi Dreamware torna da solo alla versione precedente. I tuoi dati restano.", "- If something goes wrong the PSVITA may freeze or turn off, even during a game. Usually, after one or two freezes, Dreamware goes back to the previous version by itself. Your data stays.")
+X(OTT_T_DEL_MICROSD, PAGINA, "- Se usi una microSD con adattatore: prima accendi una volta tenendo L. Se non trovi Dreamware Update, scegli Più tardi.", "- If you use a microSD with an adapter: first turn the PSVITA on once while holding L. If you can't find Dreamware Update, choose Later.") /* solo se cambia dwboot */
+X(OTT_T_DEL_SE, PAGINA, "Se la PSVITA non si avvia più bene:", "If the PSVITA no longer starts properly:")
+X(OTT_T_DEL_PASSO_1, PAGINA, "1. Tieni premuto il tasto di accensione finché si spengono lo schermo e la luce del tasto PS (circa 10 secondi), poi lascialo subito.", "1. Hold the power button until the screen and the PS button light turn off (about 10 seconds), then release it right away.")
+X(OTT_T_DEL_PASSO_2, PAGINA, "2. Riaccendila tenendo premuto L (in alto a sinistra) finché compare la schermata di Sony, poi sbloccala.", "2. Turn it on while holding L (top left) until the Sony screen appears, then unlock it.")
+X(OTT_T_DEL_PASSO_3, PAGINA, "3. Apri Dreamware Update (non Dreamware).", "3. Open Dreamware Update (not Dreamware).")
+X(OTT_T_DEL_PASSO_4, PAGINA, "4. Scegli \"Ripristina la versione precedente\": la PSVITA si riavvia da sola.", "4. Choose \"Restore the previous version\": the PSVITA restarts by itself.") /* fra virgolette AGM_T_RIPRISTINA, la voce del menu di emergenza */
+X(OTT_T_DEL_MENU_SONY, PAGINA, "Se compare un menu di Sony scegli solo \"Riavvia il sistema\", mai \"Ripristina il sistema\".", "If a Sony menu appears choose only \"Restart the system\", never \"Restore the system\".")
+X(OTT_T_DEL_GARANZIA, PAGINA, "Dreamware è distribuito senza garanzia (licenza AGPL-3.0).", "Dreamware comes without any warranty (AGPL-3.0 license).")
+X(OTT_T_DEL_CAPITO_CONTA, PULS, "Ho capito (%d)", "I understand (%d)") /* %d secondi: il pulsante è ancora spento */
+ESEMPIO(OTT_T_DEL_CAPITO_CONTA, "10", "10")
+X(OTT_T_DEL_CAPITO, PULS, "Ho capito", "I understand")
+X(OTT_T_DEL_TARDI, PULS, "Più tardi", "Later")
+

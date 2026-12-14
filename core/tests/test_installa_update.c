@@ -342,6 +342,18 @@ static void sistema(void)
 	CHECK(apri(NULL) == IUP_BASTA && !FS.morto && giri == 0 && quanti(LAVORO) == 0);
 	pulito(true);
 
+	/* dopo troppi no, reinstallando dreamware.vpk (la stessa copia, con un'altra data) si riparte da zero */
+	inizio();
+	PR.rifiuta = true;
+	for (int i = 0; i < IUP_PROVE_MAX; i++)
+		apri(NULL);
+	CHECK(apri(NULL) == IUP_BASTA && PR.promozioni == IUP_PROVE_MAX);
+	FS.anno = 2027;
+	PR.rifiuta = false;
+	CHECK(apri(NULL) == IUP_OK && PR.promozioni == IUP_PROVE_MAX + 1);
+	FS.anno = 0;
+	finita();
+
 	/* dopo un no l'utente la installa a mano: il segno si toglie e l'app non si tocca. La stessa versione, o un'altra */
 	for (int altra = 0; altra < 2; altra++) {
 		inizio();
@@ -363,6 +375,19 @@ static void sistema(void)
 	fs_metti(PR_APP "/eboot.bin", APP[1].testo, 10);
 	CHECK(apri(NULL) == IUP_OK && PR.controlli == 1 && PR.promozioni == 2);
 	finita();
+	/* i file ci sono, ma il sistema dà un errore che non dice se l'app c'è: non si tocca, e si richiede all'apertura dopo */
+	inizio();
+	PR.rifiuta = true;
+	CHECK(apri(NULL) == IUP_RIFIUTATA);
+	PR.rifiuta = false;
+	PR.bolla = PR.confuso = true;
+	strcpy(FS.cartella[15], PR_APP);
+	fs_metti(PR_APP "/eboot.bin", "SCE 1.3", 7);
+	CHECK(apri(NULL) == IUP_OK && PR.controlli == 1 && PR.promozioni == 1 && ha(PR_APP "/eboot.bin", "SCE 1.3"));
+	CHECK(iup_serve());
+	PR.confuso = false;
+	CHECK(apri(NULL) == IUP_OK && PR.controlli == 2 && PR.promozioni == 1 && !iup_serve());
+	pulito(true);
 }
 
 static int a_meta; /* volte che la corrente ha lasciato i file senza la bolla */
@@ -378,7 +403,7 @@ static bool guasto(fs_guasto g, int n, size_t parte, bool da_meta)
 		PR.bolla = false;
 		uint8_t *b;
 		size_t k;
-		char prova[17];
+		char prova[PROVA_MAX];
 		CHECK(copia_leggi(&b, &k, prova) == IUP_OK && prove_scrivi(1, prova));
 		free(b);
 		FS.fatte = 0;
