@@ -22,7 +22,7 @@
 
 | Cosa | Dettagli |
 |---|---|
-| PSVITA | Provato solo su una Slim (PCH-2000). La Fat (PCH-1000) è prevista, non ancora provata. La PS TV non è stata provata |
+| PSVITA | Provato sulla Fat (PCH-1000) e sulla Slim (PCH-2000). La PS TV non è stata provata |
 | Software della PSVITA | 3.65 con HENkaku Enso. La guida ti ci porta in circa 45 minuti |
 | PS5 | Con la Riproduzione remota attiva. **La PS4 non funziona** |
 | Account PSN | Lo stesso che usi sulla PS5 |

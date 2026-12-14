@@ -27,8 +27,7 @@ Leggi queste righe anche se hai fretta: evitano i guai seri.
 - **Tieni il caricatore collegato** per tutta la parte A. La PSVITA non deve spegnersi né andare in standby.
 - **Non togliere e non cambiare i plugin che installa VitaDeploy** (i plugin sono piccole aggiunte che partono all'accensione). A Dreamware non
   danno fastidio, e alcuni servono alla memoria.
-- **Dreamware è stato provato solo su una PSVITA Slim (PCH-2000).** La Fat (PCH-1000) è prevista ma non ancora provata. La PS TV non è
-  stata provata.
+- **Dreamware è stato provato sulla Fat (PCH-1000) e sulla Slim (PCH-2000).** La PS TV non è stata provata.
 
 Ti servono anche:
 

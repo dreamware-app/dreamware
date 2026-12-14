@@ -22,7 +22,7 @@
 
 | What | Details |
 |---|---|
-| PSVITA | Tested only on one Slim (PCH-2000). The original model (PCH-1000) is planned, not tested yet. The PS TV has not been tested |
+| PSVITA | Tested on the original model (PCH-1000) and on the Slim (PCH-2000). The PS TV has not been tested |
 | PSVITA software | 3.65 with HENkaku Enso. The guide takes you there in about 45 minutes |
 | PS5 | With Remote Play turned on. **The PS4 does not work** |
 | PSN account | The same one you use on the PS5 |
