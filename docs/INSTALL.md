@@ -10,7 +10,7 @@ Dreamware is in Italian if your PSVITA is set to Italian, and in English in ever
 | Part | What you do | How long it takes |
 |---|---|---|
 | [A](#a-prepare-the-psvita) | Prepare the PSVITA, once only | about 45 minutes |
-| [B](#b-only-if-you-use-a-microsd-card) | Only if you use a microSD card | about 15 minutes, plus the copy |
+| [B](#b-only-if-you-use-a-microsd-card) | Only if you use a microSD card (not the Sony memory card) | about 15 minutes, plus the copy |
 | [C](#c-install-dreamware) | Install Dreamware | less than 10 minutes |
 | [D](#d-turn-on-automatic-start) | Turn on automatic start: press X twice | about 2 minutes |
 | [E](#e-connect-the-ps5) | Connect the PS5 and play | about 10 minutes |
@@ -153,6 +153,9 @@ After moving to 3.65, Wi-Fi may drop often. These steps prevent it.
 4. Open **Settings > Date & Time** and check that date and time are right. With a wrong clock, the PSN account and the updates do not work.
 
 ## B. Only if you use a microSD card
+
+A microSD card is the small card also used in phones: on the PSVITA it only works with an adapter, called SD2Vita, that goes into the game card slot.
+**It is not the Sony memory card made for the PSVITA,** which has its own slot and needs no adapter.
 
 With the internal memory or a Sony card, skip this part. **That is the safest choice.**
 

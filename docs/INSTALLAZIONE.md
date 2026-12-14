@@ -8,7 +8,7 @@ Questa guida parte da una PSVITA mai modificata e arriva alla prima partita. Pi�
 | Parte | Cosa fai | Quanto ci vuole |
 |---|---|---|
 | [A](#a-preparare-la-psvita) | Prepari la PSVITA, una volta sola | circa 45 minuti |
-| [B](#b-solo-se-usi-una-microsd) | Solo se usi una microSD | circa 15 minuti, più la copia |
+| [B](#b-solo-se-usi-una-microsd) | Solo se usi una microSD (non la scheda di memoria Sony) | circa 15 minuti, più la copia |
 | [C](#c-installare-dreamware) | Installi Dreamware | meno di 10 minuti |
 | [D](#d-attivare-lapertura-automatica) | Attivi l'apertura automatica: due pressioni di X | circa 2 minuti |
 | [E](#e-collegare-la-ps5) | Colleghi la PS5 e giochi | circa 10 minuti |
@@ -153,6 +153,9 @@ Dopo il passaggio alla 3.65 il Wi-Fi può cadere spesso. Questi passi lo evitano
    funzionano.
 
 ## B. Solo se usi una microSD
+
+La microSD è la piccola scheda che si usa anche nei telefoni: sulla PSVITA funziona solo con un adattatore, chiamato SD2Vita, che va nello slot dei giochi.
+**Non è la scheda di memoria Sony fatta per la PSVITA,** che ha un suo slot e non ha bisogno di adattatori.
 
 Con la memoria interna o una scheda Sony salta questa parte. **È la scelta più tranquilla.**
 
