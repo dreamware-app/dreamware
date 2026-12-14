@@ -45,6 +45,12 @@ static void ws_destroy(dw_ws *ws, bool notify)
 	free(ws);
 }
 
+void dw_ws_sblocca(dw_ws *ws)
+{
+	if (ws)
+		dw_tls_sblocca(ws->tls);
+}
+
 void dw_ws_free(dw_ws *ws) { ws_destroy(ws, ws && !ws->broken); }
 
 bool dw_ws_closed(const dw_ws *ws) { return !ws || ws->broken || ws->close_received; }

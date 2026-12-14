@@ -87,6 +87,13 @@ int dw_sock_sendto(dw_socket s, const void *buf, size_t len, const struct sockad
 int dw_sock_recvfrom_timeout(dw_socket s, void *buf, size_t cap, struct sockaddr_in *from,
                              int timeout_ms);
 
+/* Il socket risponde ancora? Guarda senza leggere e senza aspettare: true se è vivo, con o senza dati da leggere, false se
+ * ha un errore o se l'altro capo ha chiuso. Sulla Vita, dopo uno standby vero, qualunque lettura può restare ferma finché
+ * il Wi-Fi non torna (5,4 s misurati il 2026-12-14), anche questa: lì si chiama da un thread a parte. */
+bool dw_sock_vivo(dw_socket s);
+/* Fa tornare con un errore chi sta leggendo da questo socket TCP in un altro thread. Il socket resta da chiudere. */
+void dw_sock_sblocca(dw_socket s);
+
 /* --- TCP --- */
 
 /* Connessione con timeout. Ritorna DW_INVALID_SOCKET in caso di errore.

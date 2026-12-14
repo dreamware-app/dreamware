@@ -44,6 +44,7 @@ typedef struct dws_state {
 	 * con codice 0 o la chiusura dello stream da parte sua, entro 1,5 s (la sola chiusura del
 	 * canale ctrl non conta), via PSN la conferma su RUDP */
 	bool bed_sent, bed_confirmed;
+	bool standby_lost; /* la partita è caduta con uno standby: al risveglio la rete o la PS5 non c'erano più */
 } dws_state;
 
 typedef struct {
@@ -88,6 +89,19 @@ typedef struct {
 	/* fine del gioco, prima di fermare audio e decoder (il client chiude il menu
 	 * e smappa i buffer del video dalla GPU prima che vengano liberati) */
 	void (*before_teardown)(void *user);
+	/* Standby in arrivo o in corso: true da quando il sistema lo annuncia fino al risveglio. Finché è true il ciclo non
+	 * tocca la rete; al risveglio un thread a parte prova i socket e, se non rispondono subito, la partita finisce con
+	 * DW_ERR_NETWORK senza restare ferma ad aspettare il Wi-Fi. NULL = mai. Chiamata a ogni giro. */
+	bool (*suspended)(void *user);
+	/* A ciclo finito: true = chi ha chiamato l'ha fermato perché la PS5 non manda più niente. La partita finisce con
+	 * DW_ERR_NETWORK e la chiusura non aspetta una rete che non c'è. NULL = mai. */
+	bool (*lost)(void *user);
+	/* Subito dopo before_teardown. true = la chiusura (rete, sessione, audio, decoder) va in un altro
+	 * thread e intanto qui, nel thread di chi ha chiamato dws_run, gira closing_tick: l'interfaccia
+	 * risponde anche se la rete è sparita (schermata di blocco dopo uno standby). NULL o false = come
+	 * sempre. on_psn_phase(DW_PSNC_PH_CLOSING) arriva allora da quel thread: lì non si disegna. */
+	bool (*closing_behind)(void *user);
+	void (*closing_tick)(void *user);
 	/* fine del gioco chiesta dall'utente: true = mettere la console in riposo
 	 * (GOTO_BED sul canale ctrl) prima di chiudere. NULL = mai. */
 	bool (*goto_bed)(void *user);
@@ -115,6 +129,8 @@ void dws_config_default(dws_config *c);
  * DW_CONNECT_CANCELLED o DW_CONNECT_SESSION; il dettaglio in dws_get_state()->psn).
  * reg può essere NULL via PSN (la registrazione PSN nasce in memoria a ogni partita). */
 dw_err dws_run(const dw_registration *reg, const dws_config *cfg, dw_connect_result *r);
+/* Pacchetti video arrivati nella partita in corso, anche quelli buttati senza decifrarli */
+uint32_t dws_video_packets(void);
 /* Stato della sessione in corso o dell'ultima (valido anche dopo la fine). */
 const dws_state *dws_get_state(void);
 

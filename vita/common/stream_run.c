@@ -6,12 +6,15 @@
 #include "dw/log.h"
 #include "dw/net.h"
 #include "dw/takion.h"
+#include "dw/thread.h"
 #include "input_vita.h"
 #include "mic_vita.h"
+#include "tls_vita.h" /* DWTLS_STACK */
 #include "video_vita.h"
 
 #include <psp2/kernel/processmgr.h>
 #include <psp2/net/net.h>
+#include <psp2/rtc.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -31,6 +34,16 @@ typedef struct {
 	 * in tutto, di fila adesso e di fila al massimo (vedi q_over_check) */
 	uint32_t q_over_s, q_over_run, q_over_run_max;
 	bool q_over_logged;
+	/* standby: il thread che prova i socket al risveglio. Può restare fermo finché il Wi-Fi non torna: lo aspetta
+	 * la chiusura, prima di chiudere i socket */
+	struct {
+		dw_socket dati, ctrl;
+		bool vivi;
+		volatile int finita;
+		dw_thread *th;
+	} sonda;
+	bool standby_visto; /* questo annuncio di standby è già stato aspettato */
+	bool standby_caduta; /* la rete non c'era più al risveglio */
 } stream_ctx;
 
 /* Coda nel socket oltre il buffer di serie del sistema per più secondi di fila: il thread
@@ -88,6 +101,12 @@ void dws_config_default(dws_config *c)
 const dws_state *dws_get_state(void)
 {
 	return &g_ctx.state;
+}
+
+uint32_t dws_video_packets(void)
+{
+	const dw_stream *st = g_ctx.st;
+	return st ? st->video_packets + st->dropped_units : 0;
 }
 
 static bool cancel_cb(void *user)
@@ -467,6 +486,116 @@ static void psn_end(stream_ctx *c, dw_psnc *pc)
 	dw_psnc_free(pc);
 }
 
+/* ------------------------------------------------------------ standby */
+
+#define STANDBY_ANNUNCIO_MS 3000 /* dall'annuncio allo standby vero: oltre, non è arrivato e si continua */
+#define SONDA_MS 200             /* la rete viva risponde in un attimo */
+#define STANDBY_PSN_MAX_S 15     /* via Internet: oltre, la partita è persa */
+
+static uint32_t passo(uint64_t *t)
+{
+	uint64_t prima = *t;
+	*t = dw_time_ms();
+	return (uint32_t)(*t - prima);
+}
+
+static void sonda(void *arg)
+{
+	stream_ctx *c = (stream_ctx *)arg;
+	c->sonda.vivi = dw_sock_vivo(c->sonda.dati) && (!dw_sock_valid(c->sonda.ctrl) || dw_sock_vivo(c->sonda.ctrl));
+	dw_flag_set(&c->sonda.finita, 1);
+}
+
+static void sonda_aspetta(stream_ctx *c)
+{
+	if (c->sonda.th)
+		dw_thread_join(c->sonda.th);
+	c->sonda.th = NULL;
+}
+
+/* Ora dell'orologio in secondi: va avanti anche durante lo standby, al contrario di dw_time_ms. 0 = non letta */
+static uint64_t ora_vera_s(void)
+{
+	SceRtcTick t;
+	return sceRtcGetCurrentTick(&t) < 0 ? 0 : t.tick / 1000000u;
+}
+
+/* Fermo qui, fuori dalla rete, per tutto lo standby (il processo si ferma in questa attesa); poi la prova dei
+ * socket. DW_OK = si gioca ancora. ctrl = canale TCP, che dopo uno standby vero risulta morto. Via PSN non c'è (passa
+ * dal socket dei dati, dove i pacchetti rimasti sembrano una rete viva): lì conta anche quanto è durato. */
+static dw_err standby_passa(stream_ctx *c, dw_socket ctrl)
+{
+	const dws_config *cfg = c->cfg;
+	uint64_t t = dw_time_ms();
+	const uint64_t inizio = t, ora0 = ora_vera_s();
+	while (cfg->suspended(cfg->user) && dw_time_ms() - inizio < STANDBY_ANNUNCIO_MS)
+		sceKernelDelayThread(2000);
+	c->standby_visto = cfg->suspended(cfg->user); /* annunciato e non arrivato: non si aspetta un'altra volta */
+	const uint32_t prima = passo(&t);
+	const uint64_t ora1 = ora_vera_s();
+	const unsigned durata = ora0 && ora1 > ora0 ? (unsigned)(ora1 - ora0) : 0;
+	if (!dw_sock_valid(ctrl) && durata > STANDBY_PSN_MAX_S) {
+		DW_LOGI("stream: standby di %u s via Internet: partita persa", durata);
+		return DW_ERR_NETWORK;
+	}
+	sonda_aspetta(c);
+	c->sonda.dati = c->st->sock;
+	c->sonda.ctrl = ctrl;
+	c->sonda.vivi = false;
+	c->sonda.finita = 0;
+	c->sonda.th = dw_thread_start("dw_sonda", sonda, c, 16 * 1024);
+	if (!c->sonda.th)
+		return DW_OK; /* senza sonda: come prima, al peggio l'immagine resta ferma qualche secondo */
+	while (!dw_flag_get(&c->sonda.finita) && dw_time_ms() - t < SONDA_MS)
+		sceKernelDelayThread(1000);
+	const bool finita = dw_flag_get(&c->sonda.finita) != 0, vivi = finita && c->sonda.vivi;
+	if (finita)
+		sonda_aspetta(c);
+	DW_LOGI("stream: standby di %u s: ciclo fermo %u ms, rete %s in %u ms", durata, (unsigned)prima,
+	        vivi ? "viva" : finita ? "caduta" : "che non risponde", (unsigned)passo(&t));
+	return vivi ? DW_OK : DW_ERR_NETWORK;
+}
+
+/* ------------------------------------------------------------ chiusura */
+
+typedef struct {
+	stream_ctx *c;
+	dw_stream *st;
+	dw_session *sess;
+	dw_psnc *pc;
+	bool rete_persa; /* via PSN: la chiusura non aspetta una rete che non risponde */
+	uint32_t ms[4];  /* stream, sessione, audio, decoder: dove va il tempo */
+	volatile int finita;
+} chiusura;
+
+static void chiudi(void *arg)
+{
+	chiusura *x = (chiusura *)arg;
+	stream_ctx *c = x->c;
+	uint64_t t = dw_time_ms();
+	sonda_aspetta(c);
+	if (c->standby_caduta)
+		x->st->state = DW_STREAM_CLOSED; /* niente DISCONNECT: aspetterebbe il Wi-Fi (5,8 s misurati) per niente */
+	dw_stream_stop(x->st);
+	x->ms[0] = passo(&t);
+	log_net_pool();
+	if (x->pc) {
+		if (x->rete_persa)
+			dw_psnc_link_lost(x->pc);
+		psn_end(c, x->pc); /* canale ctrl, uscita dalla sessione PSN, canale push */
+	} else {
+		dw_session_close(x->sess);
+	}
+	x->ms[1] = passo(&t);
+	if (c->state.audio_on)
+		dwa_stop(); /* le statistiche restano leggibili con dwa_get_stats */
+	x->ms[2] = passo(&t);
+	stop_decoder(c); /* idem dwv_get_stats */
+	dw_video_free(&c->video);
+	x->ms[3] = passo(&t);
+	dw_flag_set(&x->finita, 1);
+}
+
 dw_err dws_run(const dw_registration *reg, const dws_config *cfg, dw_connect_result *rout)
 {
 	static dw_session sess;
@@ -554,6 +683,17 @@ dw_err dws_run(const dw_registration *reg, const dws_config *cfg, dw_connect_res
 	bool quit = false, push_lost_logged = false, first_frame = false, psn_terminated = false;
 	while (e == DW_OK && !quit && (cfg->seconds <= 0 || dw_time_ms() - t0 < (uint64_t)cfg->seconds * 1000u) &&
 	       !(cfg->should_stop && cfg->should_stop(cfg->user))) {
+		if (cfg->suspended) { /* standby: un confronto a ogni giro */
+			if (!cfg->suspended(cfg->user)) {
+				c->standby_visto = false;
+			} else if (!c->standby_visto) {
+				e = standby_passa(c, pc ? DW_INVALID_SOCKET : sess.sock);
+				if (e != DW_OK) {
+					c->standby_caduta = true;
+					break;
+				}
+			}
+		}
 		e = dw_stream_poll(&st, 4);
 		uint64_t now = dw_time_ms();
 		if (pc && now >= next_psn) {
@@ -608,6 +748,11 @@ dw_err dws_run(const dw_registration *reg, const dws_config *cfg, dw_connect_res
 		if (cfg->on_second)
 			cfg->on_second(cfg->user, &c->state);
 	}
+	if (e == DW_OK && cfg->lost && cfg->lost(cfg->user)) {
+		e = DW_ERR_NETWORK;
+		c->standby_caduta = true;
+	}
+	c->state.standby_lost = c->standby_caduta;
 	c->state.elapsed_ms = dw_time_ms() - t0;
 	/* il thread del microfono usa la coda dello stream: fermo prima di chiudere */
 	dwm_stop(&st);
@@ -669,23 +814,28 @@ dw_err dws_run(const dw_registration *reg, const dws_config *cfg, dw_connect_res
 	if (cfg->before_teardown)
 		cfg->before_teardown(cfg->user);
 	c->state.err = e;
-	dw_stream_stop(&st);
-	log_net_pool();
-	if (pc) {
-		/* stream scaduto o rete persa (non chiuso dalla PS5): la chiusura non aspetta una rete
-		 * che non risponde (revisione della tappa 2: niente blocchi lunghi dell'interfaccia).
-		 * Solo per gli errori di rete: con gli altri (decoder, protocollo) l'uscita dalla
-		 * sessione PSN si fa, così un nuovo tentativo non trova "un'altra sessione attiva" */
-		if ((e == DW_ERR_TIMEOUT || e == DW_ERR_NETWORK) && !psn_terminated && !st.disconnected_by_console)
-			dw_psnc_link_lost(pc);
-		psn_end(c, pc); /* canale ctrl, uscita dalla sessione PSN, canale push */
+	/* stream scaduto o rete persa (non chiuso dalla PS5): la chiusura non aspetta una rete
+	 * che non risponde (revisione della tappa 2: niente blocchi lunghi dell'interfaccia).
+	 * Solo per gli errori di rete: con gli altri (decoder, protocollo) l'uscita dalla
+	 * sessione PSN si fa, così un nuovo tentativo non trova "un'altra sessione attiva" */
+	chiusura x = {.c = c, .st = &st, .sess = &sess, .pc = pc,
+	              .rete_persa = (e == DW_ERR_TIMEOUT || e == DW_ERR_NETWORK) && !psn_terminated &&
+	                            !st.disconnected_by_console};
+	dw_thread *dietro = cfg->closing_tick && cfg->closing_behind && cfg->closing_behind(cfg->user)
+	                        ? dw_thread_start("dw_chiusura", chiudi, &x, DWTLS_STACK)
+	                        : NULL;
+	if (dietro) {
+		while (!dw_flag_get(&x.finita)) {
+			cfg->closing_tick(cfg->user);
+			sceKernelDelayThread(1000); /* il thread della chiusura ha meno precedenza, sullo stesso core */
+		}
+		dw_thread_join(dietro);
 	} else {
-		dw_session_close(&sess);
+		chiudi(&x);
 	}
-	if (c->state.audio_on)
-		dwa_stop(); /* le statistiche restano leggibili con dwa_get_stats */
-	stop_decoder(c);  /* idem dwv_get_stats */
-	dw_video_free(&c->video);
+	DW_LOGI("stream: chiusura%s: stream %u ms, sessione %u ms, audio %u ms, decoder %u ms",
+	        dietro ? " dietro l'interfaccia" : "", (unsigned)x.ms[0], (unsigned)x.ms[1], (unsigned)x.ms[2],
+	        (unsigned)x.ms[3]);
 	log_summary(c, &st);
 	return e;
 }

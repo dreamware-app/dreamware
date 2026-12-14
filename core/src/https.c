@@ -870,6 +870,12 @@ int dw_tls_read(dw_tls_conn *c, void *buf, size_t cap, int timeout_ms)
 
 bool dw_tls_cancelled(const dw_tls_conn *c) { return c && c->cancelled; }
 
+void dw_tls_sblocca(dw_tls_conn *c)
+{
+	if (c)
+		dw_sock_sblocca(c->s);
+}
+
 void dw_tls_close(dw_tls_conn *c, bool notify)
 {
 	if (!c)

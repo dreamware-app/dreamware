@@ -174,6 +174,8 @@ dw_err dw_ws_send(dw_ws *ws, uint8_t opcode, const void *data, size_t len);
 dw_err dw_ws_close(dw_ws *ws, uint16_t code, int timeout_ms, uint16_t *peer_code);
 bool dw_ws_closed(const dw_ws *ws);
 void dw_ws_free(dw_ws *ws);
+/* Da un altro thread: chi è fermo in una lettura di questo canale torna con un errore (dw_tls_sblocca). */
+void dw_ws_sblocca(dw_ws *ws);
 
 #ifdef __cplusplus
 }

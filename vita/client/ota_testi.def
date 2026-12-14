@@ -159,7 +159,7 @@ X(OTT_T_ORA, TITOLO, "L'ora della PSVITA non è giusta", "The PSVITA clock is wr
 X(OTT_T_ORA_1, RIGA, "Correggila in PSVITA > Impostazioni della PSVITA > Data e ora,", "Fix it in PSVITA > PSVITA settings > Date & Time,")
 X(OTT_T_ORA_2, RIGA, "poi riprova (se l'ora è giusta reinstalla il VPK: guida nel README).", "then try again (if the clock is right, reinstall the VPK: see the README).")
 X(OTT_T_SERVER, TITOLO, "Server non verificato", "Server not verified")
-X(OTT_T_SERVER_1, RIGA, "Prova un'altra rete (in hotel o al bar serve prima l'accesso dal browser).", "Try another network (in hotels or cafes, sign in from the browser first).")
+X(OTT_T_SERVER_1, RIGA, "Prova un'altra rete Wi-Fi.", "Try another Wi-Fi network.")
 X(OTT_T_SERVER_2, RIGA, "Se succede ovunque reinstalla il VPK (guida nel README).", "If it happens everywhere, reinstall the VPK (see the README).")
 X(OTT_T_CONNESSIONE, TITOLO, "Connessione non riuscita", "Connection failed")
 X(OTT_T_CONNESSIONE_1, RIGA, "Controlla che questa rete Wi-Fi abbia Internet, poi riprova.", "Check that this Wi-Fi network has Internet access, then try again.")

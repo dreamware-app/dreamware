@@ -1125,8 +1125,13 @@ void dw_psnc_goto_bed(dw_psnc *c, bool stream_up)
 
 void dw_psnc_link_lost(dw_psnc *c)
 {
-	if (c)
-		c->link_lost = true;
+	if (!c)
+		return;
+	c->link_lost = true;
+	/* il thread di servizio può essere fermo in una lettura cominciata prima di uno standby: senza il Wi-Fi (per
+	 * esempio l'hotspot del telefono che si è spento) non tornerebbe, e la chiusura lo aspetterebbe per sempre */
+	if (c->svc)
+		dw_ws_sblocca(c->ws);
 }
 
 void dw_psnc_close(dw_psnc *c, bool goto_bed)

@@ -143,7 +143,7 @@ l'accensione. Prima di confermare:
 ## Problemi noti e segnalazioni
 
 - **Fuori casa la PS5 si accende solo dalla modalità riposo,** non da spenta.
-- **Alcune reti non permettono di giocare fuori casa:** certi hotspot e certe reti pubbliche. Compare "Collegamento diretto non riuscito".
+- **Alcune reti non permettono di giocare fuori casa:** soprattutto quelle di hotel e bar. Usa l'hotspot del telefono.
 - **Con le cuffie Bluetooth l'audio arriva più tardi.** Con il cavo no.
 - **Dopo un riavvio il Wi-Fi a volte va ricollegato a mano.** Succede anche senza Dreamware.
 - **Se hai appena messo la PS5 a riposo,** il collegamento può richiedere fino a 45 secondi: prima la console deve finire di addormentarsi.
@@ -172,6 +172,7 @@ sulla PSVITA (per esempio `PCSB00000`). Prima di allegarli aprili e leggili, e c
 | Sony | Per l'accesso PSN e per giocare fuori casa |
 | Server STUN pubblici di Cloudflare, Google e Moonlight | Solo quando giochi fuori casa: servono a trovare la strada fra la PSVITA e la PS5. Vedono l'indirizzo Internet della rete in cui sei |
 | GitHub | Quando cerchi o scarichi un aggiornamento, e una volta al giorno se il controllo automatico è attivo |
+| GitHub e Google | Solo se PSN o gli aggiornamenti non rispondono: una richiesta vuota a testa, per capire se la rete Wi-Fi ha una pagina di accesso |
 
 Dreamware non raccoglie statistiche e non manda niente a chi lo ha scritto. La password PSN la scrivi solo nella pagina di Sony.
 

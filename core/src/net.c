@@ -508,6 +508,29 @@ static bool err_would_block(void)
 #endif
 }
 
+void dw_sock_sblocca(dw_socket s)
+{
+	if (dw_sock_valid(s))
+		shutdown(s, 2); /* lettura e scrittura: SHUT_RDWR, SD_BOTH */
+}
+
+bool dw_sock_vivo(dw_socket s)
+{
+	if (!dw_sock_valid(s))
+		return false;
+	char b;
+#if defined(_WIN32)
+	if (wait_readable(s, 0) <= 0)
+		return true; /* niente da leggere, nemmeno un errore */
+	int r = (int)recv(s, &b, 1, MSG_PEEK);
+	if (r < 0 && WSAGetLastError() == WSAEMSGSIZE)
+		return true; /* un datagramma più lungo di un byte */
+#else
+	int r = (int)recv(s, &b, 1, MSG_PEEK | MSG_DONTWAIT);
+#endif
+	return r > 0 || (r < 0 && err_would_block());
+}
+
 /* Connessione con attesa massima timeout_ms: connect non bloccante e select, poi il
  * socket torna bloccante. label va nei log al posto dell'indirizzo. cancel (può essere
  * NULL) si controlla almeno ogni 100 ms; *why (può essere NULL) riceve il motivo di un

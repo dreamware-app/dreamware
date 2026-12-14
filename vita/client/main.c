@@ -57,8 +57,11 @@
 #include "dw/ota_piano.h"      /* indirizzi dei canali degli aggiornamenti OTA (tappa 3) */
 #include "dw/psn.h"
 #include "dw/qr.h"
+#include "dw/portale.h"        /* la rete ha una pagina di accesso (hotel, bar)? */
 #include "dw/regist.h"
+#include "dw/risveglio.h"      /* dopo uno standby: partita viva? Wi-Fi tornato? */
 #include "dw/sysuri.h"
+#include "dw/thread.h"
 #include "dw/toast.h"
 #include "dw/uitext.h"
 
@@ -2022,6 +2025,11 @@ static volatile unsigned g_resume_n; /* risvegli dal riposo: le finestre aperte 
  * Annulla appena g_suspend_n cambia. Messi da power_cb; g_lock_pending lo consuma frame(). */
 static volatile unsigned g_suspend_n;
 static volatile bool g_lock_pending;
+static volatile bool g_sospesa; /* dall'annuncio dello standby al risveglio (cb_suspended) */
+/* Wi-Fi dopo il risveglio (wifi_giudizio): quando, e se da allora lo si è visto non collegato. Senza
+ * risvegli il "collegato" del sistema è vero. */
+static volatile uint64_t g_sveglia_ms;
+static volatile bool g_wifi_caduto = true;
 
 /* Standby da quando una finestra fuori dal gioco si è aperta (s0, r0: g_suspend_n e g_resume_n
  * di allora; il risveglio come riserva) o arrivato e non ancora disegnato (g_lock_pending, anche
@@ -2067,12 +2075,16 @@ static int power_cb(int notify_id, int notify_count, int power_info, void *user)
 		/* blocco subito e finestre chiuse: solo due scritture, il registro lo scrive frame() */
 		g_suspend_n++;
 		g_lock_pending = true;
+		g_sospesa = true;
 	}
 	if ((power_info & (SCE_POWER_CB_APP_RESUME | SCE_POWER_CB_SYSTEM_RESUME)) && standby) {
 		standby = false;
 		g_resume_info = power_info;
+		g_sveglia_ms = dw_time_ms();
+		g_wifi_caduto = false;
 		g_resumed = true;
 		g_resume_n++;
+		g_sospesa = false;
 	}
 	return 0;
 }
@@ -2413,6 +2425,12 @@ static struct {
 	bool via_psn;
 	int psn_phase; /* dw_psnc_phase */
 	bool searching_home; /* ricerca in casa prima di decidere la strada */
+	bool aspetta_wifi;   /* Wi-Fi non ancora tornato dopo uno standby (wifi_aspetta) */
+	/* standby durante il gioco (gioco_risveglio): risvegli già visti, giudizio in corso; persa = la PS5
+	 * non manda più niente, si chiude; dietro = la chiusura gira in un altro thread */
+	unsigned risvegli;
+	dw_risveglio risveglio;
+	bool persa, dietro;
 } G;
 
 /* pulsante Annulla della finestra di connessione in vista (zona del tocco): quella in casa
@@ -2444,7 +2462,9 @@ static void overlay_connecting(void *arg)
 	dwt_componi(title, sizeof(title), TXT(TX_CONNESSIONE_A), (dwt_valori){.s = {G.name}});
 	unsigned secs = (unsigned)((dw_time_ms() - G.t0) / 1000);
 	static const char *dots[4] = {"", ".", "..", "..."};
-	if (G.retrying)
+	if (G.aspetta_wifi)
+		dwt_componi(line, sizeof(line), TXT(TX_ASPETTO_IL_WI_FI), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
+	else if (G.retrying)
 		dwt_componi(line, sizeof(line), TXT(TX_LA_PS5_STA_CHIUDENDO_LA_PARTITA), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
 	else if (G.searching_home)
 		dwt_componi(line, sizeof(line), TXT(TX_CERCO_LA_PS5_SULLA_RETE_DI_CASA), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
@@ -2585,6 +2605,91 @@ static void connecting_input(void)
 	}
 }
 
+static bool cb_lost(void *user)
+{
+	(void)user;
+	return G.persa;
+}
+
+static bool cb_suspended(void *user)
+{
+	(void)user;
+	return g_sospesa;
+}
+
+/* Standby durante il gioco. Se al risveglio la PS5 manda ancora (standby breve) si resta nel gioco e la
+ * schermata di blocco, già chiesta da power_cb, si toglie: se no comparirebbe a fine partita, anche
+ * minuti dopo (decisione dell'utente, 2026-12-13). Se la partita cade, resta il blocco come sempre. Ogni
+ * giro, senza un risveglio, sono due confronti. */
+static void gioco_risveglio(void)
+{
+	const uint32_t falliti = dws_get_state()->st->send_errors;
+	if (G.risvegli != g_resume_n) {
+		G.risvegli = g_resume_n;
+		dw_risveglio_inizia(&G.risveglio, dw_time_ms(), falliti);
+		DW_LOGI("gioco: risveglio dallo standby: guardo se la PS5 manda ancora");
+	}
+	if (!G.risveglio.attivo || g_sospesa) /* un altro standby proprio adesso: si giudica dopo quello */
+		return;
+	const uint64_t inizio = G.risveglio.inizio_ms;
+	const dw_rsv_esito r = dw_risveglio_guarda(&G.risveglio, dw_time_ms(), dws_video_packets(), falliti);
+	if (r == DW_RSV_VIVA) {
+		g_lock_pending = false;
+		g_resumed = false; /* il resto di lock_on_resume, qui sotto */
+		power_menu_lock(true, true);
+#if DW_STRUMENTI
+		if (g_dwl_started)
+			dwl_reopen();
+#endif
+		if (g_psn_refresh_wanted == 0)
+			g_psn_refresh_wanted = 2;
+		DW_LOGI("gioco: la PS5 manda ancora %u ms dopo il risveglio: si resta nel gioco", (unsigned)(dw_time_ms() - inizio));
+	} else if (r == DW_RSV_PERSA) {
+		G.persa = true;
+		DW_LOGW("gioco: niente dalla PS5 in %u ms dal risveglio: chiudo", (unsigned)(dw_time_ms() - inizio));
+	}
+}
+
+#if DW_STRUMENTI
+/* Misure dopo uno standby in partita: per 15 s dal risveglio una riga ogni 250 ms con Wi-Fi, pacchetti e
+ * invii falliti. */
+static void sveglia_traccia(void)
+{
+	static unsigned visti;
+	static uint64_t partita, t0, dopo, giro;
+	static uint32_t pk0, er0;
+	const dws_state *s = dws_get_state();
+	const uint64_t ora = dw_time_ms();
+	if (partita != G.t_start) { /* i risvegli di prima della partita non contano */
+		partita = G.t_start;
+		visti = g_resume_n;
+		t0 = 0;
+		giro = ora;
+	}
+	if (ora - giro > 200)
+		DW_LOGW("sveglia: ciclo della partita fermo %u ms", (unsigned)(ora - giro));
+	giro = ora;
+	if (visti != g_resume_n) {
+		visti = g_resume_n;
+		t0 = dopo = ora;
+		pk0 = dws_video_packets();
+		er0 = s->st->send_errors;
+	}
+	if (!t0 || ora < dopo)
+		return;
+	if (ora - t0 > 15000) {
+		t0 = 0;
+		return;
+	}
+	dopo = ora + 250;
+	int net = -1;
+	sceNetCtlInetGetState(&net);
+	DW_LOGI("sveglia: +%u ms: Wi-Fi stato %d, pacchetti video +%u, invii falliti +%u, canale ctrl %s", (unsigned)(ora - t0), net,
+	        (unsigned)(dws_video_packets() - pk0), (unsigned)(s->st->send_errors - er0), s->st->sess ? "su" : "no");
+}
+
+#endif
+
 static bool cb_should_stop(void *user)
 {
 	(void)user;
@@ -2602,12 +2707,17 @@ static bool cb_should_stop(void *user)
 		}
 	} else {
 		menu_tick(); /* menu di Dreamware aperto: un frame ogni ~16 ms */
+		if (G.input_live)
+			gioco_risveglio();
+#if DW_STRUMENTI
+		sveglia_traccia();
+#endif
 	}
 #if DW_STRUMENTI
 	if (dwl_stop_requested() || g_lat_done) /* "stop" dal PC, misura finita */
 		return true;
 #endif
-	return G.cancel;
+	return G.cancel || G.persa;
 }
 
 static void cb_streaming(void *user, const dw_stream *st)
@@ -3976,6 +4086,27 @@ static void cb_before_teardown(void *user)
 	sceDisplayWaitVblankStartMulti(2); /* il frame dell'interfaccia è sullo schermo */
 }
 
+/* Partita caduta con uno standby: schermata di blocco su (l'ha messa il frame qui sopra) e rete sparita.
+ * Chiudere può volere secondi (6 visti dall'utente nella 1.0): si fa dietro, e intanto lo sblocco risponde. */
+static bool cb_closing_behind(void *user)
+{
+	(void)user;
+	G.dietro = V.lock;
+	return G.dietro;
+}
+
+static void power_dialog(void);
+
+static void cb_closing_tick(void *user)
+{
+	(void)user;
+	lock_on_resume(); /* prima dello sblocco: il ciclo dell'XMB, dopo, rimetterebbe il blocco */
+	wait_lock_input();
+	if (take_power_hold()) /* se la chiusura non finisse mai (rete sparita) si può sempre spegnere */
+		power_dialog();
+	frame(overlay_psn_closing, NULL); /* sbloccata prima della fine: "Chiudo il collegamento" */
+}
+
 #if DW_STRUMENTI
 /* ------------------------------------------------------------ misura della latenza */
 
@@ -4289,7 +4420,6 @@ static void do_reboot(void)
 static bool confirm(const dialog4_t *d);
 static int choose(const dialog4_t *d);
 static void register_console(int idx, bool again);
-static void power_dialog(void);
 static int finestra_ott(const ott_finestra *f);
 
 /* La PS5 ha risposto ma non accetta questa Vita (inizializzata, o la Vita tolta
@@ -4386,7 +4516,7 @@ static void cb_psn_phase(void *user, dw_psnc_phase ph)
 {
 	(void)user;
 	G.psn_phase = (int)ph;
-	if (ph == DW_PSNC_PH_CLOSING)
+	if (ph == DW_PSNC_PH_CLOSING && !G.dietro) /* dietro: da un altro thread, e disegna cb_closing_tick */
 		frame(overlay_psn_closing, NULL);
 }
 
@@ -4433,9 +4563,9 @@ static dw_err play_psn(const console_t *k, const char *nome_psn, dws_config *cfg
 #define CLOCK_TITLE TXT(TX_L_ORA_DELLA_PSVITA_NON_E_GIUSTA)
 #define CLOCK_FIX TXT(TX_CORREGGILA_IN_PSVITA)
 #define WIFI_OFF_TOAST TXT(TX_WI_FI_NON_COLLEGATO_COLLEGALO)
-/* certificato rifiutato: quasi sempre è la rete che risponde al posto di Sony (pagina di accesso di hotel e bar) */
+/* certificato rifiutato, e la rete non ha una pagina di accesso (finestra_accesso) */
 #define CERT_TITLE TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN)
-#define CERT_L1 TXT(TX_IN_HOTEL_O_AL_BAR_SERVE_PRIMA)
+#define CERT_L1 TXT(TX_PROVA_UN_ALTRA_RETE_WI_FI)
 #define CERT_L2 TXT(TX_SE_SUCCEDE_ANCHE_A_CASA)
 /* LOGIN_PIN_REQ della PS5 (il core torna DW_ERR_UNSUPPORTED): l'utente registrato ha un codice di accesso */
 #define CODICE_TITLE TXT(TX_LA_PS5_CHIEDE_IL_CODICE)
@@ -4472,6 +4602,70 @@ static const char *stato_testo(dw_connect_status st)
 	case DW_CONNECT_SESSION: break;
 	}
 	return TXT(TX_AVVIO_DELLA_SESSIONE_FALLITO);
+}
+
+static void net_poll(void);
+
+/* ------------------------------------------------------------ reti con una pagina di accesso */
+
+static struct {
+	dw_thread *th;
+	volatile int finita;
+	bool si;
+#if DW_STRUMENTI
+	char host[64]; /* prova "accesso IP PORTA": un server finto al posto di quelli veri */
+	unsigned porta;
+#endif
+} AC;
+
+static void accesso_thread(void *arg)
+{
+	(void)arg;
+#if DW_STRUMENTI
+	AC.si = dw_prt_controlla(AC.host[0] ? AC.host : NULL, (uint16_t)AC.porta);
+#else
+	AC.si = dw_prt_controlla(NULL, 0);
+#endif
+	dw_flag_set(&AC.finita, 1);
+}
+
+static void overlay_accesso(void *arg)
+{
+	static const char *dots[4] = {"", ".", "..", "..."};
+	char riga[64];
+	dwt_componi(riga, sizeof(riga), TXT(TX_CONTROLLO_LA_RETE), (dwt_valori){.s = {dots[(dw_time_ms() / 400) % 4]}});
+	dialog4_t d = {(const char *)arg, riga, NULL, NULL, NULL, NULL, NULL, false, NULL, false};
+	overlay_dialog4(&d);
+}
+
+/* Dopo un errore che può venire da una rete di hotel o bar, mai durante il gioco e mai a tempo: se la rete ha una
+ * pagina di accesso lo dice, con il consiglio dell'hotspot (decisione dell'utente, 2026-12-14), e torna true. Di solito
+ * dura meno di un secondo, al massimo circa 7 se la rete non risponde proprio. */
+static bool finestra_accesso(const char *titolo)
+{
+	if (lock_up()) /* dietro il blocco la finestra si chiuderebbe da sola */
+		return false;
+	net_poll();
+	if (V.net_state != SCE_NETCTL_STATE_CONNECTED) /* senza Wi-Fi mai DNS né connessioni */
+		return false;
+	AC.finita = 0;
+	AC.si = false;
+	AC.th = dw_thread_start("dw_accesso", accesso_thread, NULL, 32 * 1024);
+	if (!AC.th)
+		return false;
+	while (!dw_flag_get(&AC.finita)) {
+		lock_on_resume(); /* uno standby qui: il risveglio si segna prima dello sblocco, se no il blocco torna */
+		wait_lock_input();
+		frame(overlay_accesso, (void *)titolo);
+	}
+	dw_thread_join(AC.th);
+	AC.th = NULL;
+	if (!AC.si || g_quit)
+		return false;
+	dialog4_t d = {TXT(TX_QUESTA_RETE_CHIEDE_UN_ACCESSO), TXT(TX_HA_UNA_PAGINA_DI_ACCESSO_COME), TXT(TX_USA_L_HOTSPOT_DEL_TELEFONO), NULL,
+	               TXT(TX_HO_CAPITO), NULL, NULL, false, NULL, true};
+	choose(&d);
+	return true;
 }
 
 /* Messaggio utile per una connessione via Internet non riuscita (stato del core) */
@@ -4514,11 +4708,15 @@ static void psn_fail_message(const dws_state *s)
 			l1 = TXT(TX_TROPPE_RICHIESTE_IN_POCO_TEMPO);
 			break;
 		}
+		if (finestra_accesso(TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN)))
+			return;
 		t = TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN);
 		l1 = TXT(TX_CONTROLLA_CHE_QUESTA_RETE_WI_FI);
-		l2 = TXT(TX_IN_HOTEL_O_AL_BAR_A_VOLTE_SERVE);
+		l2 = TXT(TX_RIPROVA_FRA_POCO);
 		break;
 	case DW_PSNC_CERT:
+		if (finestra_accesso(TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN)))
+			return;
 		t = CERT_TITLE;
 		l1 = CERT_L1;
 		l2 = CERT_L2;
@@ -4601,6 +4799,42 @@ static bool ota_rete_via(void)
 	return true;
 }
 
+/* Millisecondi dal risveglio, o dall'accensione se è più vicina */
+static uint32_t ms_da_sveglia(void)
+{
+	const uint64_t su = (uint64_t)sceKernelGetSystemTimeWide() / 1000, ora = dw_time_ms(), sv = g_sveglia_ms;
+	const uint64_t ms = sv && ora - sv < su ? ora - sv : su;
+	return ms < UINT32_MAX ? (uint32_t)ms : UINT32_MAX;
+}
+
+static dw_wifi_esito wifi_giudizio(uint32_t ms_attesa)
+{
+	return dw_wifi_giudica(V.net_state, ms_da_sveglia(), g_wifi_caduto, ms_attesa);
+}
+
+/* Dopo uno standby vero il Wi-Fi torna da solo in 4-6 s (e subito dopo l'accensione può volere un
+ * attimo): chi ha già premuto X lo aspetta con "Connessione a..." a schermo, O annulla. Con il Wi-Fi
+ * pronto, cioè quasi sempre, è un confronto. Mai durante il gioco. false = annullata, o la rete non c'è. */
+static bool wifi_aspetta(void)
+{
+	const uint64_t t0 = dw_time_ms();
+	dw_wifi_esito w = wifi_giudizio(0);
+	if (w == DW_WIFI_PRONTO)
+		return true;
+	G.aspetta_wifi = true;
+	while (w == DW_WIFI_ASPETTA && !G.cancel && !g_quit) {
+		connecting_input();
+		net_poll();
+		frame(overlay_connecting, NULL);
+		w = wifi_giudizio((uint32_t)(dw_time_ms() - t0));
+	}
+	G.aspetta_wifi = false;
+	G.t0 = dw_time_ms();
+	DW_LOGI("gioco: Wi-Fi %s dopo %u ms di attesa", w == DW_WIFI_PRONTO ? "pronto" : G.cancel ? "non aspettato (annullata)" : "non tornato",
+	        (unsigned)(G.t0 - t0));
+	return w == DW_WIFI_PRONTO && !G.cancel && !g_quit;
+}
+
 /* play() lasciata prima della connessione: O, standby o tasto di accensione tenuto */
 static void play_annullata(const char *quando)
 {
@@ -4644,7 +4878,7 @@ static void play(int idx)
 #else
 	const bool force_psn = false; /* via Internet si va solo quando la PS5 non è in casa */
 #endif
-	if (V.net_state != SCE_NETCTL_STATE_CONNECTED) {
+	if (wifi_giudizio(0) == DW_WIFI_NO) {
 		toast(TOAST_WARN, WIFI_OFF_TOAST);
 		return;
 	}
@@ -4684,13 +4918,11 @@ static void play(int idx)
 	g_meter_fake = 0;
 	g_meter_fake_noise = MIC_FAKE_NOISE_DB;
 #endif
-	/* nome della rete per il menu in gioco (fuori casa: l'hotspot), letto adesso e non più
-	 * fino alla fine della partita: nel ciclo dello stream niente sceNetCtl in più */
-	net_name_refresh(V.net_state);
 	G.name = k.name;
 	G.t0 = G.t_start = dw_time_ms();
 	G.suspend0 = g_suspend_n;
-	G.resume0 = g_resume_n;
+	g_sospesa = false; /* chi sceglie una PS5 è sveglio: un annuncio senza il suo risveglio non resta appeso */
+	G.resume0 = G.risvegli = g_resume_n;
 	G.prev_buttons = ~0u; /* il tasto X appena premuto non conta */
 	touch_ignore(&G.touch); /* né il dito che ha toccato la console */
 	g_cancel_pressed = false;
@@ -4702,6 +4934,18 @@ static void play(int idx)
 		play_annullata("mentre si fermava la rete degli aggiornamenti");
 		return;
 	}
+	if (!wifi_aspetta()) {
+		if (G.cancel || g_quit) {
+			play_annullata("mentre aspettavo il Wi-Fi");
+		} else {
+			dwl_game_save(GAME_LOG_FILE, GAME_LOG_PRIMA);
+			toast(TOAST_WARN, WIFI_OFF_TOAST);
+		}
+		return;
+	}
+	/* nome della rete per il menu in gioco (fuori casa: l'hotspot), letto adesso e non più
+	 * fino alla fine della partita: nel ciclo dello stream niente sceNetCtl in più */
+	net_name_refresh(V.net_state);
 
 	/* In casa o via Internet: se la ricerca in casa vede la PS5 si gioca in casa; se non
 	 * la vede e l'Account PSN è collegato, via Internet (decisione dell'utente). Eccezione:
@@ -4833,6 +5077,10 @@ static void play(int idx)
 	}
 #endif
 	cfg.before_teardown = cb_before_teardown;
+	cfg.closing_behind = cb_closing_behind;
+	cfg.closing_tick = cb_closing_tick;
+	cfg.suspended = cb_suspended;
+	cfg.lost = cb_lost;
 	cfg.goto_bed = cb_goto_bed;
 	/* microfono: solo se l'utente l'ha acceso; parte dopo l'avvio dello stream (dws_run) */
 	dwm_request(S.mic);
@@ -5101,6 +5349,8 @@ static void play(int idx)
 		} else {
 			toast(G.cancel || r.status == DW_CONNECT_CANCELLED ? TOAST_INFO : TOAST_WARN, msg);
 		}
+	} else if (s->standby_lost) {
+		toast(TOAST_INFO, TXT(TX_PARTITA_CHIUSA_DALLO_STANDBY)); /* non è un errore: l'ha voluto chi ha spento */
 	} else if (e != DW_OK) {
 		toast(TOAST_WARN, s->st->disconnected_by_console || s->psn_terminated ? TXT(TX_LA_CONSOLE_HA_CHIUSO_LA)
 		                                                                      : TXT(TX_COLLEGAMENTO_CON_LA_CONSOLE));
@@ -6247,6 +6497,9 @@ static void psn_login_flow(void)
 		uig_qr_clear();
 		if (res.status == DW_PSN_AUTH_CLOCK)
 			info_dialog(CLOCK_TITLE, CLOCK_FIX, TXT(TX_POI_RIFAI_L_ACCESSO));
+		else if ((res.status == DW_PSN_AUTH_NETWORK || res.status == DW_PSN_AUTH_CERT) &&
+		         finestra_accesso(TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN)))
+			; /* già detto */
 		else if (res.status == DW_PSN_AUTH_NETWORK)
 			info_dialog(TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN), TXT(TX_CONTROLLA_CHE_QUESTA_RETE_WI_FI_2),
 			            TXT(TX_POI_RIFAI_L_ACCESSO));
@@ -6927,6 +7180,8 @@ static void net_poll(void)
 		st = -1;
 	dwdia_menu_fine(DWDIA_STATO, st);
 	g_wifi_su = st == SCE_NETCTL_STATE_CONNECTED;
+	if (!g_wifi_su)
+		g_wifi_caduto = true;
 	if (st != V.net_state) {
 		uint64_t up = (uint64_t)sceKernelGetSystemTimeWide();
 		DW_LOGI("wifi: stato %d -> %d a %u,%u s dall'accensione", V.net_state, st, (unsigned)(up / 1000000),
@@ -7224,6 +7479,9 @@ static struct {
 
 static pg_passo pg_avviso(dw_ota_avviso a, uint64_t servono, uint64_t liberi)
 {
+	/* il server non risponde o non è lui: forse è la pagina di accesso della rete */
+	if ((a == DW_OTA_AV_SERVER || a == DW_OTA_AV_CONNESSIONE) && finestra_accesso(TXT(TX_CONNESSIONE_NON_RIUSCITA)))
+		return PG_CHIUDI;
 	PG.avviso = a;
 	PG.servono = servono;
 	PG.liberi = liberi;
@@ -9359,6 +9617,13 @@ int main(int argc, char *argv[])
 			}
 			else if (strncmp(cmd, "rekeyprev ", 10) == 0) /* prova: finestra "Registra di nuovo" della console N */
 				offer_reregister(atoi(cmd + 10), TXT(TX_LA_PS5_HA_RIFIUTATO_LA));
+			else if (strcmp(cmd, "accesso") == 0 || strncmp(cmd, "accesso ", 8) == 0) { /* accesso [IP PORTA]: la rete ha una pagina di accesso? */
+				AC.host[0] = '\0';
+				if (cmd[7] && sscanf(cmd + 8, "%63s %u", AC.host, &AC.porta) != 2)
+					AC.host[0] = '\0';
+				DW_LOGI("prova: accesso: %s", finestra_accesso(TXT(TX_NON_RIESCO_A_RAGGIUNGERE_PSN)) ? "sì, finestra mostrata" : "no");
+				AC.host[0] = '\0';
+			}
 			else if (strcmp(cmd, "oraprev") == 0) /* prova: finestra "ora sbagliata" dell'accesso PSN (nessuna rete) */
 				info_dialog(CLOCK_TITLE, CLOCK_FIX, TXT(TX_POI_RIFAI_L_ACCESSO));
 			else if (strncmp(cmd, "menuprev", 8) == 0) { /* menuprev [VOCE|c]: anteprima del menu in gioco (c = conferma di Disconnetti); senza argomento la toglie */

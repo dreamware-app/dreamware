@@ -455,7 +455,7 @@ static const frasi ATTESI[DW_OTA_AVVISI] = {
 	                   "Correggila in PSVITA > Impostazioni della PSVITA > Data e ora,",
 	                   "poi riprova (se l'ora è giusta reinstalla il VPK: guida nel README).", "Ho capito", "", ""},
 	[DW_OTA_AV_SERVER] = {"Server non verificato",
-	                      "Prova un'altra rete (in hotel o al bar serve prima l'accesso dal browser).",
+	                      "Prova un'altra rete Wi-Fi.",
 	                      "Se succede ovunque reinstalla il VPK (guida nel README).", "Ho capito", "", ""},
 	[DW_OTA_AV_CONNESSIONE] = {"Connessione non riuscita", "Controlla che questa rete Wi-Fi abbia Internet, poi riprova.",
 	                           "", "Ho capito", "", ""},

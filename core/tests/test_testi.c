@@ -414,7 +414,7 @@ static const char *const NON_A_SCHERMO[] = {
 	"sceRegMgrGetKeyInt", "sceRegMgrSetKeyInt", "sceRegMgrGetKeyBin", "sceKernelCreateThread", "sceKernelCreateLwMutex",
 	"sceKernelCreateCallback", "sceKernelAllocMemBlock", "sceIoOpen", "sceIoRemove", "sceIoGetstat", "_Static_assert",
 	"dwps_pending_scrivi", "chiudi_per_passaggio", "ota_installa_cmd", "dwi_esiste", "conti_salva", "ag_stato_testo", "esito_add",
-	"tb_add", "ES_ADD", "riga", "play_annullata"};
+	"tb_add", "ES_ADD", "riga", "play_annullata", "dw_thread_start"};
 
 /* Frasi italiane del core che oggi arrivano a schermo: fuori dal registro non si chiamano più */
 static const char *const CORE_VIETATE[] = {"dw_rp_reason_str", "dw_connect_status_str", "dw_psnc_phase_name"};

@@ -142,8 +142,7 @@ starts. Before you confirm:
 ## Known issues and reports
 
 - **Away from home, the PS5 turns on only from rest mode,** not when it is completely off.
-- **Some networks do not allow playing away from home:** certain hotspots and public networks. "Direct connection failed"
-  appears.
+- **Some networks do not allow playing away from home:** mostly hotel and café ones. Use your phone's hotspot.
 - **With Bluetooth headphones the sound arrives later.** With a cable it does not.
 - **After a restart you sometimes have to reconnect Wi-Fi by hand.** This happens without Dreamware too.
 - **If you have just put the PS5 in rest mode,** connecting can take up to 45 seconds: the console has to finish going to sleep first.
@@ -172,6 +171,7 @@ on the PSVITA (for example `PCSB00000`). Open and read them before you attach th
 | Sony | To sign in to PSN and to play away from home |
 | Public STUN servers run by Cloudflare, Google and Moonlight | Only when you play away from home: they help find the path between the PSVITA and the PS5. They see the Internet address of the network you are on |
 | GitHub | When you look for or download an update, and once a day if the automatic check is on |
+| GitHub and Google | Only if PSN or the updates do not answer: one empty request each, to find out whether the Wi-Fi network has a sign-in page |
 
 Dreamware collects no statistics and sends nothing to the person who wrote it. You type your PSN password only on Sony's own page.
 

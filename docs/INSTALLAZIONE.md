@@ -8,7 +8,7 @@ Questa guida parte da una PSVITA mai modificata e arriva alla prima partita. Pi�
 | Parte | Cosa fai | Quanto ci vuole |
 |---|---|---|
 | [A](#a-preparare-la-psvita) | Prepari la PSVITA, una volta sola | circa 45 minuti |
-| [B](#b-solo-se-usi-una-microsd) | Solo se usi una microSD | circa 15 minuti, più la copia |
+| [B](#b-solo-se-usi-una-microsd) | Solo se usi una microSD (non la scheda di memoria Sony) | circa 15 minuti, più la copia |
 | [C](#c-installare-dreamware) | Installi Dreamware | meno di 10 minuti |
 | [D](#d-attivare-lapertura-automatica) | Attivi l'apertura automatica: due pressioni di X | circa 2 minuti |
 | [E](#e-collegare-la-ps5) | Colleghi la PS5 e giochi | circa 10 minuti |
@@ -151,6 +151,9 @@ Dopo il passaggio alla 3.65 il Wi-Fi può cadere spesso. Questi passi lo evitano
    funzionano.
 
 ## B. Solo se usi una microSD
+
+La microSD è la piccola scheda che si usa anche nei telefoni: sulla PSVITA funziona solo con un adattatore, chiamato SD2Vita, che va nello slot dei giochi.
+**Non è la scheda di memoria Sony fatta per la PSVITA,** che ha un suo slot e non ha bisogno di adattatori.
 
 Con la memoria interna o una scheda Sony salta questa parte. **È la scelta più tranquilla.**
 
@@ -381,11 +384,16 @@ I tasti sono spiegati nel [README](../README.it.md#comandi).
 
 1. A casa, metti la PS5 a riposo. Non spegnerla del tutto: da fuori non si potrebbe accendere.
 2. Fuori casa, collega la PSVITA a una rete Wi-Fi.
-3. Se è la rete di un hotel o di un bar, prima esci da Dreamware ([passo F1](#f1-esci-da-dreamware)), apri il browser della PSVITA e fai l'accesso. Poi riapri Dreamware.
+3. In hotel o al bar usa l'**hotspot del telefono**: quelle reti chiedono un accesso da una pagina web, e Dreamware te lo dice con "Questa rete chiede un accesso".
 4. Su Dreamware premi X sulla tua PS5. Il collegamento richiede di solito circa 30 secondi.
 
 **Se compare "Collegamento diretto non riuscito",** quella rete non lo permette. Succede con alcuni hotspot e reti pubbliche: prova un'altra rete.
-Con l'hotspot di un iPhone attiva **Massimizza compatibilità**: senza, la PSVITA può non vederlo.
+
+**Con l'hotspot del telefono:**
+
+- Consuma i dati del telefono: circa 2,7 GB l'ora con la qualità Risparmio. Con le qualità più alte consuma di più.
+- La PSVITA vede solo le reti a 2,4 GHz. Su iPhone attiva **Massimizza compatibilità**.
+- Alcuni telefoni Android possono collegarsi al Wi-Fi dell'hotel e condividerlo con l'hotspot. Così non consumi i tuoi dati, ma se la rete dell'hotel blocca il gioco resta bloccato.
 
 ## F. Reinstallare, cancellare i dati, togliere tutto
 

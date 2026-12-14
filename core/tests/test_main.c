@@ -284,6 +284,11 @@ TEST(test_segreti);
 TEST(test_pulizia_pila);
 TEST(test_pulizia_strutture);
 TEST(test_blocco);
+TEST(test_risveglio_partita);
+TEST(test_risveglio_socket);
+TEST(test_risveglio_sblocca);
+TEST(test_risveglio_wifi);
+TEST(test_portale);
 TEST(test_oi_guardia_sviluppo);
 TEST(test_ot4_opzioni);
 TEST(test_ot4_guasti);
@@ -573,6 +578,11 @@ static const struct {
 	{"pulizia_pila", test_pulizia_pila},
 	{"pulizia_strutture", test_pulizia_strutture},
 	{"blocco", test_blocco},
+	{"risveglio_partita", test_risveglio_partita},
+	{"risveglio_socket", test_risveglio_socket},
+	{"risveglio_sblocca", test_risveglio_sblocca},
+	{"risveglio_wifi", test_risveglio_wifi},
+	{"portale", test_portale},
 	{"oi_guardia_sviluppo", test_oi_guardia_sviluppo},
 	{"ot4_opzioni", test_ot4_opzioni},
 	{"ot4_guasti", test_ot4_guasti},

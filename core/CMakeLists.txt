@@ -62,6 +62,10 @@ add_library(dwcore STATIC
   src/avvio_riga.c
   # dati salvati cifrati e legati alla PSVITA (formato dei dati 2): la busta e i nomi dei file, senza file
   src/sigillo.c
+  # dopo uno standby: la partita c'è ancora? il Wi-Fi è tornato? (solo decisioni)
+  src/risveglio.c
+  # la rete Wi-Fi ha una pagina di accesso (hotel, bar)?
+  src/portale.c
   ${PROJECT_SOURCE_DIR}/third_party/rp_keys/rp_keys.c
   ${PROJECT_SOURCE_DIR}/third_party/psn_oauth/psn_oauth.c
 )

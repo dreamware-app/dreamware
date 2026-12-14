@@ -115,6 +115,8 @@ dw_err dw_tls_write(dw_tls_conn *c, const void *buf, size_t len);
 int dw_tls_read(dw_tls_conn *c, void *buf, size_t cap, int timeout_ms);
 /* L'ultima dw_tls_read è tornata DW_RECV_TIMEOUT perché annullata (dw_https_set_cancel). */
 bool dw_tls_cancelled(const dw_tls_conn *c);
+/* Da un altro thread: chi sta leggendo o scrivendo qui torna subito con un errore (dw_sock_sblocca). Poi va chiusa lo stesso. */
+void dw_tls_sblocca(dw_tls_conn *c);
 /* Chiude (close_notify se notify) e libera; azzera i buffer interni di Mbed TLS. */
 void dw_tls_close(dw_tls_conn *c, bool notify);
 

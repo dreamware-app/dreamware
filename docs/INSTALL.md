@@ -10,7 +10,7 @@ Dreamware is in Italian if your PSVITA is set to Italian, and in English in ever
 | Part | What you do | How long it takes |
 |---|---|---|
 | [A](#a-prepare-the-psvita) | Prepare the PSVITA, once only | about 45 minutes |
-| [B](#b-only-if-you-use-a-microsd-card) | Only if you use a microSD card | about 15 minutes, plus the copy |
+| [B](#b-only-if-you-use-a-microsd-card) | Only if you use a microSD card (not the Sony memory card) | about 15 minutes, plus the copy |
 | [C](#c-install-dreamware) | Install Dreamware | less than 10 minutes |
 | [D](#d-turn-on-automatic-start) | Turn on automatic start: press X twice | about 2 minutes |
 | [E](#e-connect-the-ps5) | Connect the PS5 and play | about 10 minutes |
@@ -151,6 +151,9 @@ After moving to 3.65, Wi-Fi may drop often. These steps prevent it.
 4. Open **Settings > Date & Time** and check that date and time are right. With a wrong clock, the PSN account and the updates do not work.
 
 ## B. Only if you use a microSD card
+
+A microSD card is the small card also used in phones: on the PSVITA it only works with an adapter, called SD2Vita, that goes into the game card slot.
+**It is not the Sony memory card made for the PSVITA,** which has its own slot and needs no adapter.
 
 With the internal memory or a Sony card, skip this part. **That is the safest choice.**
 
@@ -378,11 +381,16 @@ The buttons are explained in the [README](../README.md#controls).
 
 1. At home, put the PS5 in rest mode. Do not turn it off completely: it could not be turned on from outside.
 2. Away from home, connect the PSVITA to a Wi-Fi network.
-3. If it is a hotel or café network, first leave Dreamware ([step F1](#f1-leave-dreamware)), open the PSVITA browser and sign in to the network. Then open Dreamware again.
+3. In hotels or cafés use your **phone's hotspot**: those networks ask you to sign in on a web page, and Dreamware tells you with "This network asks you to sign in".
 4. In Dreamware press X on your PS5. Connecting usually takes about 30 seconds.
 
-**If "Direct connection failed" appears,** that network does not allow it. It happens with some hotspots and public
-networks: try another one. With an iPhone hotspot turn on **Maximize Compatibility**: without it the PSVITA may not see it.
+**If "Direct connection failed" appears,** that network does not allow it. It happens with some hotspots and public networks: try another one.
+
+**With your phone's hotspot:**
+
+- It uses your phone's data: about 2.7 GB per hour with the Saver quality. Higher qualities use more.
+- The PSVITA only sees 2.4 GHz networks. On an iPhone turn on **Maximize Compatibility**.
+- Some Android phones can join the hotel Wi-Fi and share it through their hotspot. This saves your data, but if the hotel network blocks the game, it stays blocked.
 
 ## F. Reinstall, delete your data, remove everything
 
