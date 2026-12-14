@@ -596,6 +596,16 @@ void dwo_uscita_pulita(void)
 		dwi_log("uscita voluta: plugin nuovi non visti, avvii resta %u", (unsigned)O.g.avvii);
 }
 
+bool dwo_dati_nuovi(void)
+{
+	const bool qui = O.vale; /* già in memoria */
+	const int r = qui ? 1 : dwi_giornale_leggi(&O.g);
+	const bool si = dw_oi_dati_nuovi(r, &O.g, DW_FORMATO_DATI);
+	if (!qui)
+		dwi_libera();
+	return si;
+}
+
 /* ------------------------------------------------------------ esito per la pagina (T6 6.1 e 7) */
 
 static void esito_inizia(void) { memset(&O.esito, 0, sizeof(O.esito)); } /* PRONTA, niente da dire */
@@ -986,7 +996,7 @@ static bool precedente_c_e(dw_oi_fs *fs, char *v, size_t cap)
 	       dw_oi_precedente(fs, dw_oi_cartelle_psvita(), &O.g, false, v, cap);
 }
 
-bool dwo_precedente(char *versione, size_t cap, bool *riavvio)
+bool dwo_precedente(char *versione, size_t cap, bool *riavvio, bool *perde)
 {
 	char v[6] = "";
 	dw_oi_fs *fs = dwi_fs(DW_OI_CLIENT);
@@ -995,6 +1005,8 @@ bool dwo_precedente(char *versione, size_t cap, bool *riavvio)
 		dw_strlcpy(versione, v, cap);
 	if (riavvio)
 		*riavvio = si && dw_oi_riavvio_dopo_ritorno(&O.g);
+	if (perde)
+		*perde = si && dw_oi_ritorno_perde(&O.g);
 	fine_lettura();
 	return si;
 }

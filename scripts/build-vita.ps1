@@ -366,8 +366,28 @@ $comuni = [ordered]@{
 }
 foreach ($nome in $testiLicenze) { $comuni["licenses/$nome"] = "$root\third_party\licenze\$nome" }
 
-# Dreamware (DRMW00001): i plugin (kernel dwps, d'avvio dwboot), il font e i certificati; solo nella build di sviluppo
-# anche il programma di prova delle prove OTA (otaprova.self)
+# Dreamware Aggiornamento (DRMW00002, "Dreamware Update" per l'utente): solo licenze e versione.txt, niente plugin,
+# font, certificati ne' programma di prova
+$voci = $vociImmagini['dwaggiorna']
+foreach ($nome in $comuni.Keys) { $voci[$nome] = $comuni[$nome] }
+Componi-Vpk "$BuildDir\vita\dwaggiorna.vpk" $voci
+
+# La sua copia per il VPK di Dreamware, in update/: l'utente installa solo dreamware.vpk, e Dreamware installa l'altra app se
+# manca (vita\client\installa_update.h). E' il VPK appena fatto, con head.bin. Non e' fra i file degli aggiornamenti via rete:
+# rilascio.ps1 la salta.
+$copiaUpdate = [ordered]@{}
+if (Get-Command node -ErrorAction SilentlyContinue) {
+    node "$PSScriptRoot\copia-update.js" "$BuildDir\vita\dwaggiorna.vpk" "$BuildDir\vita\update" 'DRMW00002'
+    if ($LASTEXITCODE -ne 0) { throw 'Copia di Dreamware Update per dwclient.vpk non riuscita (riga sopra)' }
+    foreach ($nome in @('dreamware-update.vpk', 'dreamware-update.txt')) { $copiaUpdate["update/$nome"] = "$BuildDir\vita\update\$nome" }
+} elseif ($Uscita) {
+    throw '-Uscita: per la copia di Dreamware Update dentro dwclient.vpk serve Node (node nel PATH)'
+} else {
+    Write-Warning 'dwclient.vpk senza la copia di Dreamware Update, manca Node (node nel PATH): va installato a mano anche dwaggiorna.vpk'
+}
+
+# Dreamware (DRMW00001): i plugin (kernel dwps, d'avvio dwboot), il font, i certificati e la copia di Dreamware Update; solo
+# nella build di sviluppo anche il programma di prova delle prove OTA (otaprova.self)
 $voci = $vociImmagini['dwclient']
 $voci['dwps.skprx'] = "$BuildDir\vita\dwps.skprx"
 $voci['dwboot.suprx'] = "$BuildDir\vita\dwboot.suprx"
@@ -380,13 +400,8 @@ $voci['fonts/IBMPlexSans.ttf'] = "$root\third_party\fonts\ibm-plex-sans\IBMPlexS
 $voci['certs/psn-ca.pem'] = "$root\third_party\ca-certs\psn-ca.pem"
 # radici dei server delle Release di GitHub (aggiornamenti OTA; aggiornabili via OTA)
 $voci['certs/ota-ca.pem'] = "$root\third_party\ca-certs\ota-ca.pem"
+foreach ($nome in $copiaUpdate.Keys) { $voci[$nome] = $copiaUpdate[$nome] }
 Componi-Vpk "$BuildDir\vita\dwclient.vpk" $voci
-
-# Dreamware Aggiornamento (DRMW00002, "Dreamware Update" per l'utente): solo licenze e versione.txt, niente plugin,
-# font, certificati ne' programma di prova
-$voci = $vociImmagini['dwaggiorna']
-foreach ($nome in $comuni.Keys) { $voci[$nome] = $comuni[$nome] }
-Componi-Vpk "$BuildDir\vita\dwaggiorna.vpk" $voci
 
 # Elenco chiuso dei file dei due VPK: uno in piu', in meno o doppio ferma la build pubblica (in quella di sviluppo e' un
 # avviso). Chi aggiunge un file vero lo scrive anche qui: in $vociComuni se va in tutti e due, se no nella riga della sua
@@ -410,6 +425,8 @@ $vociAmmesse = @{
     )
     'dwaggiorna' = $vociComuni
 }
+# la copia di Dreamware Update: tutti e due i file o, senza Node, nessuno
+if ($copiaUpdate.Count) { $vociAmmesse['dwclient'] += @('update/dreamware-update.vpk', 'update/dreamware-update.txt') }
 if (-not $Pubblica) { $vociAmmesse['dwclient'] += 'otaprova.self' }
 foreach ($name in @('dwclient', 'dwaggiorna')) {
     if ($senzaImmagini -notcontains "vita\sce_sys\$($cartellaImmagini[$name])") { $vociAmmesse[$name] += @($immagini.Keys) + $modelloPagina }

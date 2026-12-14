@@ -386,6 +386,7 @@ enum {
 	AGM_T_ANCHE_PRECEDENTE,  /* %s: la versione precedente; segue AGM_T_VERSIONE */
 	AGM_T_TORNARE_DOMANDA,   /* %s */
 	AGM_T_TORNARE_RIGA,
+	AGM_T_TORNARE_PERDE,     /* al suo posto, se quella versione non legge i dati cifrati */
 	AGM_T_SI,
 	AGM_T_ANNULLA,
 	AGM_T_OK,
@@ -434,6 +435,8 @@ static const char *const AGM_TESTI[AGM_T_N][AGM_LINGUE] = {
 	[AGM_T_ANCHE_PRECEDENTE] = {"(sulla scheda c'è anche la %s)", "(the card also has %s)"},
 	[AGM_T_TORNARE_DOMANDA] = {"Tornare alla versione %s?", "Go back to version %s?"},
 	[AGM_T_TORNARE_RIGA] = {"I tuoi dati e le PS5 registrate restano.", "Your data and registered PS5 consoles stay."},
+	[AGM_T_TORNARE_PERDE] = {"Dovrai registrare di nuovo le PS5 e rifare l'accesso PSN.",
+	                         "You'll have to register your PS5s and sign in to PSN again."},
 	[AGM_T_SI] = {"Sì", "Yes"},
 	[AGM_T_ANNULLA] = {"Annulla", "Cancel"},
 	[AGM_T_OK] = {"OK", "OK"},

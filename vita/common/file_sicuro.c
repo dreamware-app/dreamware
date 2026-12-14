@@ -6,8 +6,12 @@
 
 #include "dw/log.h"
 
+#ifdef __vita__
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
+#else
+#include "finto_sceio.h" /* prove sul PC: core/tests */
+#endif
 
 #include <string.h>
 

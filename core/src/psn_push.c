@@ -163,6 +163,18 @@ void dw_psn_print_arrival(dw_psn_out *o, const char *what, int64_t at, int64_t s
 
 /* ------------------------------------------------------------ account */
 
+/* I token da chi li conserva. Qui basta l'access token, che dura un'ora: quello di rinnovo vale per mesi e chi rinnova lo
+ * rilegge sempre dal file, quindi non resta in memoria per tutta la partita. */
+static dw_err tokens_prendi(dw_psn_account *a, bool force)
+{
+	dw_err e = a->tokens(a->tokens_user, a->t, force);
+	if (e == DW_OK)
+		dw_psn_wipe(a->t->refresh_token, sizeof(a->t->refresh_token));
+	else
+		dw_psn_wipe(a->t, sizeof(*a->t));
+	return e;
+}
+
 dw_err dw_psn_account_open(dw_psn_account *a, dw_https *h, dw_psn_tokens_fn tokens, void *user, dw_psn_out *out)
 {
 	memset(a, 0, sizeof(*a));
@@ -175,10 +187,7 @@ dw_err dw_psn_account_open(dw_psn_account *a, dw_https *h, dw_psn_tokens_fn toke
 	a->t = (dw_psn_tokens *)calloc(1, sizeof(*a->t));
 	if (!a->t)
 		return DW_ERR_BUFFER;
-	dw_err e = tokens(user, a->t, false);
-	if (e != DW_OK)
-		dw_psn_wipe(a->t, sizeof(*a->t));
-	return e;
+	return tokens_prendi(a, false);
 }
 
 void dw_psn_account_close(dw_psn_account *a)
@@ -199,7 +208,7 @@ bool dw_psn_account_retry_401(dw_psn_account *a, dw_err e, int status)
 		return false;
 	a->forced = true;
 	dw_psn_say(a->out, "Il server ha risposto 401 (token non accettato): provo un rinnovo e ripeto.\n");
-	return a->tokens(a->tokens_user, a->t, true) == DW_OK;
+	return tokens_prendi(a, true) == DW_OK;
 }
 
 dw_err dw_psn_fetch_consoles(dw_psn_account *a, dw_psn_platform p, dw_psn_console *out, int max, int *n,

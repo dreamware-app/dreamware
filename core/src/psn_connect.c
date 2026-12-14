@@ -937,6 +937,11 @@ dw_err dw_psnc_connect(dw_psnc *c)
 	dw_session_rudp_info sinfo;
 	memset(&sinfo, 0, sizeof(sinfo));
 	e = dw_session_start_rudp(&c->ss, &c->reg, &c->ru, c->p.chosen.addr, c->p.chosen.port, &ctrl_reason, &sinfo);
+	/* le chiavi nate per questa partita sono già nella sessione: qui starebbero in chiaro fino alla fine del gioco */
+	dw_psn_wipe(&c->reg, sizeof(c->reg));
+	dw_psn_wipe(c->data1, sizeof(c->data1));
+	dw_psn_wipe(c->data2, sizeof(c->data2));
+	dw_psn_wipe(c->cd1, sizeof(c->cd1));
 	r->at_ctrl_end = since_t0(c);
 	r->ctrl_ok = e == DW_OK;
 	c->ctrl_open = r->ctrl_ok;

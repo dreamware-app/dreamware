@@ -60,6 +60,8 @@ add_library(dwcore STATIC
   src/ota_vista.c
   # la riga del plugin d'avvio nel config.txt di taiHEN (solo il testo)
   src/avvio_riga.c
+  # dati salvati cifrati e legati alla PSVITA (formato dei dati 2): la busta e i nomi dei file, senza file
+  src/sigillo.c
   ${PROJECT_SOURCE_DIR}/third_party/rp_keys/rp_keys.c
   ${PROJECT_SOURCE_DIR}/third_party/psn_oauth/psn_oauth.c
 )

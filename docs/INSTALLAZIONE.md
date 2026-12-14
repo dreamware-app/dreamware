@@ -32,10 +32,10 @@ Leggi queste righe anche se hai fretta: evitano i guai seri.
 
 Ti servono anche:
 
-- un PC sulla stessa rete Wi-Fi della PSVITA, per copiare due file;
+- un PC sulla stessa rete Wi-Fi della PSVITA, per copiare un file;
 - un telefono, per entrare nel tuo account PSN;
 - una rete Wi-Fi a 2,4 GHz con sicurezza WPA2: la PSVITA non vede le reti a 5 GHz;
-- circa 5 MB liberi sulla PSVITA per installare, e circa 100 MB liberi per gli aggiornamenti.
+- circa 15 MB liberi sulla PSVITA per installare, e circa 100 MB liberi per gli aggiornamenti.
 
 ## A. Preparare la PSVITA
 
@@ -168,18 +168,14 @@ La guida completa è [YAMT](https://vita.hacks.guide/yamt). Salta la sua sezione
 
 ## C. Installare Dreamware
 
-### C1. Scarica i due file
+### C1. Scarica il file
 
-Sul PC clicca i due nomi, il download parte subito:
+Sul PC clicca il nome, il download parte subito: [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
 
-1. [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
-2. [dreamware-update.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware-update.vpk)
+Basta questo. Lo trovi anche nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest), sotto **Assets**: gli altri file della pagina ora non ti
+servono, non scaricarli.
 
-Servono tutti e due: il primo è Dreamware, il secondo è **Dreamware Update**, l'app che installa gli aggiornamenti e ripara Dreamware. Li
-trovi anche nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest), sotto **Assets**: gli altri file della pagina li usa Dreamware da solo, non
-scaricarli.
-
-Se vuoi, prima di copiarli puoi controllare che siano quelli veri: passo [C5](#c5-facoltativo-controlla-che-i-file-siano-quelli-veri).
+Se vuoi, prima di copiarlo puoi controllare che sia quello vero: passo [C5](#c5-facoltativo-controlla-che-il-file-sia-quello-vero).
 
 ### C2. Collega la PSVITA al PC
 
@@ -189,42 +185,45 @@ Se vuoi, prima di copiarli puoi controllare che siano quelli veri: passo [C5](#c
 
 **Lascia aperta questa schermata.** Se il Wi-Fi è spento, accendilo e premi di nuovo SELECT. Il collegamento non ha password: usalo solo a casa tua.
 
-### C3. Copia i due file
+### C3. Copia il file
 
 1. Sul PC apri **Esplora file** (non il browser). Scrivi l'indirizzo di VitaShell nella barra in alto e premi Invio.
 2. Compare un elenco con `ux0:`, `ur0:` e altre cartelle. Apri `ux0:`, poi `data`.
-3. Copia lì i due file del passo C1.
+3. Copia lì il file del passo C1.
 4. Quando la copia è finita, premi O sulla PSVITA per chiudere il collegamento.
 
 **Non toccare le altre cartelle.** Soprattutto `os0:`, `vs0:` e il file `boot_config.txt`: un errore lì può impedire alla PSVITA di accendersi.
 
-### C4. Installa le due app
+### C4. Installa Dreamware
 
 1. In VitaShell apri `ux0:`, poi `data`.
 2. Vai su `dreamware.vpk` e premi X. VitaShell chiede se vuoi installare il pacchetto: premi X.
 3. VitaShell avvisa che il pacchetto chiede permessi estesi. È normale: servono per i plugin, la luminosità e gli aggiornamenti. Conferma e aspetta
    la fine.
-4. Fai lo stesso con `dreamware-update.vpk`.
-5. Esci con il tasto PS. Fra le bolle ora ci sono **Dreamware** e **Dreamware Update**.
+4. Esci con il tasto PS. Fra le bolle ora c'è **Dreamware**.
 
-**Passa subito alla parte D.** Dreamware Update non devi aprirla: ti serve solo se qualcosa va male.
+**Passa subito alla parte D.** Alla prima apertura Dreamware aggiunge da solo una seconda bolla, **Dreamware Update**: è l'app che installa gli
+aggiornamenti e ripara Dreamware. Non devi aprirla: ti serve solo se qualcosa va male.
 
 **Se l'installazione si ferma con un errore:** controlla il passo [A7](#a7-controlla-il-risultato) (Enable Unsafe Homebrew), poi lo spazio
 libero, poi rifai C3.
 
-### C5. Facoltativo: controlla che i file siano quelli veri
+**Se quando apri Dreamware compare "Dreamware Update non installata":** puoi giocare lo stesso, ma gli aggiornamenti non si installano. Se c'è
+scritto anche "Scheda di memoria piena", libera spazio e riapri Dreamware. Se no scarica anche `dreamware-update.vpk` dalla
+[pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest) e installalo allo stesso modo.
 
-Per installare non serve. Serve se vuoi essere sicuro che nessuno abbia cambiato i due file. Fallo dopo il passo C1, prima di copiarli.
+### C5. Facoltativo: controlla che il file sia quello vero
 
-1. Sul PC apri la cartella dei due file. Fai clic destro in un punto vuoto e scegli **Apri nel terminale**.
-2. Scrivi questi due comandi:
+Per installare non serve. Serve se vuoi essere sicuro che nessuno abbia cambiato il file. Fallo dopo il passo C1, prima di copiarlo.
+
+1. Sul PC apri la cartella del file. Fai clic destro in un punto vuoto e scegli **Apri nel terminale**.
+2. Scrivi questo comando:
 
    ```
    Get-FileHash .\dreamware.vpk
-   Get-FileHash .\dreamware-update.vpk
    ```
 
-3. Confronta ogni risultato con l'impronta SHA-256 scritta nella pagina della versione. Devono essere uguali (maiuscole e minuscole non contano).
+3. Confronta il risultato con l'impronta SHA-256 scritta nella pagina della versione. Devono essere uguali (maiuscole e minuscole non contano).
 
 **Se sono diversi:** cancella il file e scaricalo di nuovo. Se è ancora diverso non installarlo. Il controllo completo è in
 [VERIFY.md](VERIFY.md).
@@ -239,7 +238,8 @@ Sono due pressioni di X: il resto lo fa Dreamware. **Questa parte serve, non è 
 
 ### D1. Premi "Attiva"
 
-1. Apri **Dreamware** dalla sua bolla. Se la PSVITA chiede di chiudere VitaShell, conferma. Compare la domanda **Attivare l'apertura automatica?**
+1. Apri **Dreamware** dalla sua bolla. Se la PSVITA chiede di chiudere VitaShell, conferma. La prima volta compare **Preparo Dreamware...** per qualche
+   secondo: non spegnere la PSVITA. Poi compare la domanda **Attivare l'apertura automatica?**
 2. Premi X su **Attiva**. Compare **Apertura automatica attivata**.
 3. Premi X su **Riavvia ora**. Lo schermo resta nero per qualche secondo: è normale.
 4. Dopo circa 15 secondi Dreamware è aperto, con un orologio grande: è la sua schermata di blocco. Premi X tre volte.
@@ -400,46 +400,53 @@ Con l'apertura automatica attiva, il tasto PS nel menu di Dreamware è bloccato.
 Dreamware si chiude. Resta chiuso finché non lo riapri dalla sua bolla o riavvii la PSVITA. **Se Dreamware non si apre proprio,** segui
 [Accendere senza plugin](#accendere-senza-plugin).
 
-### F2. Reinstalla i file VPK
+### F2. Reinstalla il file VPK
 
 Serve quando un messaggio dice "reinstalla il VPK" o "guida nel README". **Le PS5 registrate e le impostazioni restano.**
 
 1. Esci da Dreamware (passo F1).
-2. Rifai i passi da C1 a C4. Se il PC chiede di sostituire i file vecchi, rispondi di sì.
+2. Rifai i passi da C1 a C4. Se il PC chiede di sostituire il file vecchio, rispondi di sì.
 3. Riavvia la PSVITA.
 
 L'apertura automatica resta attiva: la parte D non devi rifarla.
 
+**Se il messaggio dice di reinstallare Dreamware Update,** prima del punto 3 installa allo stesso modo anche `dreamware-update.vpk`: lo trovi nella
+[pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest).
+
 ### F3. Cancella i tuoi dati
 
-**In questa versione i dati salvati non sono cifrati.** Nella cartella `ux0:data/dreamware` ci sono le chiavi delle PS5 registrate, l'ID del tuo
-account e l'accesso PSN. Chi ha in mano la scheda o la PSVITA può leggerli e usarli per collegarsi alla tua PS5. Cancellali prima di vendere, prestare
-o far riparare la PSVITA.
+**Fallo prima di vendere, prestare o far riparare la PSVITA.** Le PS5 registrate, l'accesso PSN e l'ID del tuo account sono salvati cifrati e legati
+alla tua PSVITA: copiati altrove, o su un'altra PSVITA, non si aprono. Ma chi ha in mano la PSVITA accesa può usarli: Dreamware li apre senza password.
 
-1. Esci da Dreamware (passo F1) e apri **VitaShell**.
-2. Apri `ux0:`, poi `data`.
-3. Vai sulla cartella `dreamware`, premi triangolo, scegli **Delete** e conferma.
-4. Nella stessa cartella `data` cancella anche i file che cominciano con `psp2core` e finiscono con `.psp2dmp`, se ci sono. Nascono quando un
-   programma si blocca e possono contenere le stesse chiavi.
+1. Vai su **Dreamware > Cancella i miei dati** e premi X. Compare la domanda **Cancellare PS5 e account PSN?**
+2. Premi X su **Cancella**. Dreamware toglie le PS5 registrate e l'accesso PSN. Le impostazioni restano.
+3. Compare **Dati cancellati**. Premi X su **Riavvia**.
+4. Esci da Dreamware (passo F1), apri **VitaShell**, poi `ux0:`, poi `data`. Cancella i file che cominciano con `psp2core` e finiscono con `.psp2dmp`,
+   se ci sono: premi triangolo, scegli **Delete** e conferma. Nascono quando un programma si blocca e possono contenere le stesse chiavi.
 
-Se vuoi cancellare solo una parte, dentro `ux0:data/dreamware`:
+**Se dai via la PSVITA,** toglila anche dalla PS5 e dal tuo account PSN: passo [F4](#f4-hai-perso-la-scheda-o-venduto-la-psvita).
 
-| File | Cosa contiene |
-|---|---|
-| quelli che finiscono con `.dwreg` | le chiavi di una PS5 registrata, uno per ogni PS5 |
-| `psn-token.dat` | l'accesso al tuo account PSN |
-| `account.txt` | l'ID del tuo account PSN |
-| `settings.txt` | le impostazioni di Dreamware |
+**Se Dreamware non si apre, o scrive sempre "Non ho cancellato tutto",** cancella i dati a mano:
 
-Cancella anche i file con lo stesso nome che finiscono con `.tmp`, se ci sono.
+- Esci da Dreamware (passo F1) e apri **VitaShell**.
+- Apri `ux0:`, poi `data`. Vai sulla cartella `dreamware`, premi triangolo, scegli **Delete** e conferma. Così cancelli anche le impostazioni.
+- Nella stessa cartella `data` cancella anche i file `psp2core`, come al punto 4 qui sopra.
+- Torna indietro, apri `ur0:`, poi `data`, e cancella anche lì la cartella `dreamware`: contiene la chiave dell'accesso PSN. **In `ur0:` non toccare
+  altro.**
 
-**Hai cancellato tutta la cartella e vuoi continuare a usare Dreamware?** Aprilo una volta **prima di riavviare**: così ricrea la cartella. Poi
+**Hai cancellato a mano e vuoi continuare a usare Dreamware?** Aprilo una volta **prima di riavviare**: così ricrea la cartella. Poi
 scegli **Dreamware > Apertura automatica** e **Riavvia ora**. Se dopo il riavvio non si apre da solo, aprilo a mano ancora una volta: da lì in poi
 torna ad aprirsi da solo.
+
+**Hai usato la versione 1.0 o 1.1?** Dopo l'aggiornamento i dati si cifrano da soli. Le copie della cartella `ux0:data/dreamware` fatte prima non
+sono cifrate: cancellale. Se vuoi, per sicurezza, rifai anche l'accesso PSN (passo E2) e la registrazione della PS5 (passo E3).
 
 ### F4. Hai perso la scheda o venduto la PSVITA
 
 Cancellare i file non basta più: devi togliere l'accesso dall'altra parte. **Fallo subito.**
+
+Dalla versione 1.2 i dati sulla scheda sono cifrati, e chi trova solo la scheda di solito non può aprirli. Questi passi vanno fatti lo stesso se hai
+perso la PSVITA intera, o se con quella scheda hai usato una versione prima della 1.2.
 
 1. Sul telefono o sul PC apri la [gestione dell'account PSN](https://www.playstation.com/acct/management).
 2. In **Sicurezza** scegli **Esci da tutti i dispositivi**.
@@ -463,7 +470,7 @@ Se non hai mai fatto la parte D, salta i punti da 2 a 7.
 7. Spegni la PSVITA e riaccendila.
 8. Cancella le bolle **Dreamware** e **Dreamware Update**: tieni il dito sulla schermata delle bolle finché si possono modificare, tocca la bolla e
    scegli **Elimina**.
-9. In VitaShell cancella le cartelle `ux0:data/dreamware` e `ux0:data/dreamware-ota`.
+9. In VitaShell cancella le cartelle `ux0:data/dreamware`, `ux0:data/dreamware-ota` e `ur0:data/dreamware`.
 10. Cancella anche i file `psp2core` del passo F3.
 
 La PSVITA resta modificata. Per tornare al software originale leggi [Uninstalling CFW](https://vita.hacks.guide/uninstalling-cfw).
@@ -480,8 +487,9 @@ La PSVITA resta modificata. Per tornare al software originale leggi [Uninstallin
 | "Aggiornamento non finito" | Premi X su **Apri**. In Dreamware Update scegli **Continua l'aggiornamento** |
 | È mancata la corrente durante un aggiornamento e Dreamware non si apre | Apri **Dreamware Update** dalla sua bolla e scegli **Continua l'aggiornamento** |
 | L'installazione ricomincia ogni volta che apri Dreamware | Apri Dreamware e, mentre lo schermo è grigio, premi L più volte (non tenerlo). Compare "Aggiornamento non finito" |
-| Dreamware non si apre più, o funziona male dopo un aggiornamento | Apri **Dreamware Update** e scegli **Ripristina la versione precedente** |
-| Un messaggio che dice "reinstalla" | Passo [F2](#f2-reinstalla-i-file-vpk) |
+| Dreamware non si apre più, o funziona male dopo un aggiornamento | Apri **Dreamware Update** e scegli **Ripristina la versione precedente**. Se è una versione prima della 1.2, poi rifai l'accesso PSN e registra di nuovo la PS5: passi [E2](#e2-collega-il-tuo-account-psn) ed [E3](#e3-registra-la-ps5) |
+| Un messaggio che dice "reinstalla" | Passo [F2](#f2-reinstalla-il-file-vpk) |
+| "Dreamware Update non installata" | Puoi giocare lo stesso. Se c'è scritto "Scheda di memoria piena", libera spazio e riapri Dreamware. Se no installa `dreamware-update.vpk`: fine del passo [C4](#c4-installa-dreamware) |
 | Dreamware non si apre più da solo all'accensione | Aprilo a mano e lascialo aperto un minuto: compare "Avvio automatico riattivato". Se non basta e nel menu c'è **Dreamware > Apertura automatica**, premi X su quella: passo [D1](#d1-premi-attiva) |
 | "Tasto PS disattivato" | Riprova da **Dreamware > Tasto PS**. Intanto, in gioco, Start e Select insieme fanno da tasto PS; premuti due volte aprono il menu di Dreamware |
 | Sullo schermo compaiono numeri (FPS, CPU) o un menu con le frequenze | È PSVshell, un'aggiunta installata da VitaDeploy. **Select e Giù** insieme, una o più volte, lo chiude. Select e Su lo riapre. Non cambiare le frequenze: a Dreamware non serve |
@@ -539,7 +547,7 @@ voci possono cancellare la scheda di memoria, cancellare la memoria interna o ag
 - Tenere L o R mentre si apre l'installatore di VitaDeploy.
 - Formattare da VitaDeploy senza aver controllato qual è la memoria scelta.
 - Installare Enso EX seguendo altre guide: Dreamware non ne ha bisogno, e un errore lì è grave.
-- Mandare a qualcuno la cartella `ux0:data/dreamware` o i file `.psp2dmp`: contengono le tue chiavi. Cosa mandare per segnalare un problema è nel
+- Mandare a qualcuno la cartella `ux0:data/dreamware` o i file `.psp2dmp`: possono contenere le tue chiavi. Cosa mandare per segnalare un problema è nel
   [README](../README.it.md#problemi-noti-e-segnalazioni).
 
 ## Fonti

@@ -30,6 +30,7 @@
 #include "dwps.h"
 #include "uisound.h"
 #include "psn_vita.h"
+#include "segreti.h"           /* registrazioni, accesso PSN e ID account: cifrati sulla scheda */
 #include "avvio_auto.h"        /* la riga del plugin d'avvio in config.txt: Dreamware > Apertura automatica */
 #include "otaprova.h"          /* prove OTA, solo sviluppo: nella build pubblica sono risposte "niente" */
 #include "dwboot_blocco.h"     /* la schermata di blocco di Sony, tolta da dwboot all'accensione */
@@ -37,6 +38,8 @@
 #include "ota_installa.h"      /* installazione degli aggiornamenti OTA (tappa 4) */
 #include "ota_rete.h"          /* ricerca e download degli aggiornamenti OTA (tappa 6) */
 #include "ota_testi.h"         /* tutti i testi degli aggiornamenti */
+#include "segreti_testi.h"     /* le finestre sui dati salvati */
+#include "installa_update.h"   /* Dreamware Update installata da qui, se manca */
 #include "diario_rete.h"       /* diario di rete su file: nella build pubblica sono funzioni vuote */
 #include "dw_versione.h"       /* DW_VERSIONE e DW_SERIE, generato da CMake (vita/dw_versione.h.in) */
 #if DW_STRUMENTI
@@ -89,7 +92,6 @@ _Static_assert(DW_STRUMENTI == DW_BUILD_SVILUPPO, "DW_STRUMENTI e DW_BUILD_SVILU
 
 #define DATA_DIR "ux0:data/dreamware"
 #define SETTINGS_FILE DATA_DIR "/settings.txt"
-#define ACCOUNT_FILE DATA_DIR "/account.txt"
 #define GAME_LOG_FILE DATA_DIR "/ultima_partita.log" /* registro dell'ultima partita, sovrascritto a ogni partita */
 /* prima riga di quel file: chi legge una segnalazione deve sapere da che versione viene */
 #define GAME_LOG_PRIMA "# " DW_VERSIONE_TESTO ", registro dell'ultima partita\n"
@@ -118,9 +120,9 @@ static void ensure_data_dir(void)
 	sceIoMkdir(DATA_DIR, 0777); /* se c'è già: errore innocuo */
 }
 
-/* Salvataggio sicuro di settings.txt, account.txt e dei .dwreg: .tmp sincronizzato, cancellazione
- * e rinomina (vita/common/file_sicuro.h, prima qui); la lettura con file_open_read usa il .tmp se
- * manca il file. */
+/* Salvataggio sicuro di settings.txt: .tmp sincronizzato, cancellazione e rinomina
+ * (vita/common/file_sicuro.h, prima qui); la lettura con file_open_read usa il .tmp se manca il file.
+ * Registrazioni, accesso PSN e ID account passano solo da vita/common/segreti.h. */
 #define SAFE_PATH_MAX DWF_PERCORSO_MAX
 
 static bool file_save(const char *path, const void *data, size_t len)
@@ -197,12 +199,11 @@ enum { ST_UNKNOWN, ST_READY, ST_STANDBY };
 
 typedef struct {
 	bool registered;
-	dw_registration reg; /* solo se registrata (contiene le chiavi) */
 	char name[64];
 	char addr[46];
 	char host_id[32]; /* MAC in esadecimale maiuscolo, come nella discovery */
 	dw_target target; /* dalla discovery (per la registrazione) */
-	bool reg_unsaved; /* registrata in questa sessione ma il .dwreg non è stato salvato */
+	bool reg_unsaved; /* registrata in questa sessione ma non salvata */
 	int state;
 	uint64_t seen_ms;
 } console_t;
@@ -218,6 +219,23 @@ static struct {
 	volatile unsigned search_req, search_served;
 } C;
 
+/* Le chiavi non stanno nell'elenco, accanto a variabili lette di continuo, ma nel blocco isolato di segreti.c: sgr_posto(i) è la
+ * registrazione di C.c[i] (vale se registered), POSTO_PIN quella che sta arrivando dalla PS5. Le usa solo il ciclo principale, e
+ * dw_regist mentre lui aspetta. Nessuna copia sulla pila. */
+#define POSTO_PIN MAX_CONSOLES
+_Static_assert(POSTO_PIN < SGR_POSTI, "posti delle registrazioni");
+
+/* Come stanno i dati salvati (segreti.h) */
+static struct {
+	bool cifra;     /* si salva già cifrato: la versione di prima non può più tornare da sola */
+	unsigned cambi; /* dwo_cambi() dell'ultima volta che si è guardato */
+	bool detto;     /* le finestre di questa apertura sono già uscite */
+	bool altri;     /* ci sono solo dati di un'altra PSVITA */
+	sgr_esito ps5;  /* il caso peggiore fra le registrazioni che non si aprono */
+	uint8_t rotte[SGR_PS5_MAX][6]; /* quelle che non si apriranno più */
+	int n_rotte;
+} SD;
+
 static void cons_lock(void)
 {
 	sceKernelLockLwMutex(&C.mtx, 1, NULL);
@@ -228,67 +246,81 @@ static void cons_unlock(void)
 	sceKernelUnlockLwMutex(&C.mtx, 1);
 }
 
+/* Una registrazione nell'elenco. mac o strano (un .dwreg con un nome qualunque, copiato dal PC); testo: SGR_TESTO_MAX byte. */
+static sgr_esito registrazione_carica(const uint8_t *mac, const char *strano, char *testo)
+{
+	size_t n = 0;
+	const sgr_esito e = strano ? sgr_leggi_strano(strano, testo, SGR_TESTO_MAX, &n)
+	                           : sgr_leggi(DW_SIG_REGISTRAZIONE, mac, testo, SGR_TESTO_MAX, &n);
+	if (e != SGR_OK)
+		return e;
+	dw_registration *reg = sgr_posto(C.n);
+	const dw_err pe = dw_registration_from_text(testo, n, reg);
+	dw_psn_wipe(testo, n);
+	console_t *c = &C.c[C.n];
+	memset(c, 0, sizeof(*c));
+	for (int i = 0; i < 6; i++)
+		snprintf(c->host_id + 2 * i, sizeof(c->host_id) - 2 * i, "%02X", reg->mac[i]);
+	bool doppia = false; /* la stessa PS5 anche in un file copiato dal PC */
+	for (int i = 0; i < C.n; i++)
+		doppia = doppia || strcmp(C.c[i].host_id, c->host_id) == 0;
+	if (pe != DW_OK || doppia) {
+		memset(c, 0, sizeof(*c));
+		dw_psn_wipe(reg, sizeof(*reg));
+		return pe != DW_OK ? SGR_ROVINATO : SGR_OK;
+	}
+	c->registered = true;
+	dw_strlcpy(c->name, reg->nickname[0] ? reg->nickname : "PS5", sizeof(c->name));
+	dw_strlcpy(c->addr, reg->host_addr, sizeof(c->addr));
+	C.n++;
+	DW_LOGI("console: registrata %s (%s)", dw_log_nome(c->name), dw_log_ip(c->addr));
+	return SGR_OK;
+}
+
+/* All'apertura. Un file che non si apre non si tocca: lo dice dati_finestre. */
 static void load_registrations(void)
 {
-	SceUID d = sceIoDopen(DATA_DIR);
-	if (d < 0)
-		return;
-	/* "<mac>.dwreg.tmp" senza il suo .dwreg (file_save interrotto fra la cancellazione e la
-	 * rinomina, o rinomina non riuscita): si usa il temporaneo e la rinomina si finisce a
-	 * cartella chiusa, non mentre la si legge. Accanto al suo .dwreg si ignora. */
-	char fix[MAX_CONSOLES][64];
-	int nfix = 0;
-	SceIoDirent e;
-	memset(&e, 0, sizeof(e));
-	while (sceIoDread(d, &e) > 0 && C.n < MAX_CONSOLES) {
-		size_t n = strlen(e.d_name);
-		bool from_tmp = n > 10 && strcmp(e.d_name + n - 10, ".dwreg.tmp") == 0;
-		if (!from_tmp && (n <= 6 || strcmp(e.d_name + n - 6, ".dwreg") != 0))
-			continue;
-		char path[300], text[2048];
-		if (from_tmp) {
-			SceIoStat st;
-			snprintf(path, sizeof(path), "%s/%.*s", DATA_DIR, (int)(n - 4), e.d_name);
-			if (sceIoGetstat(path, &st) >= 0)
-				continue; /* c'è il .dwreg: il temporaneo è una scrittura interrotta */
-			if (dw_log_riservato()) /* il nome del file è il MAC della PS5 */
-				DW_LOGW("console: una registrazione mancante, uso il file temporaneo");
-			else
-				DW_LOGW("console: %.*s mancante, uso il file temporaneo", (int)(n - 4), e.d_name);
+	sgr_elenco *e = (sgr_elenco *)malloc(sizeof(*e));
+	char *testo = (char *)malloc(SGR_TESTO_MAX);
+	if (e && testo) {
+		sgr_guarda(e);
+		for (int i = 0; i < e->n && C.n < MAX_CONSOLES; i++) {
+			const sgr_esito r = registrazione_carica(e->mac[i], NULL, testo);
+			if (r == SGR_OK || r == SGR_MANCA)
+				continue;
+			if (r > SD.ps5)
+				SD.ps5 = r;
+			if (r == SGR_ROVINATO || r == SGR_CHIAVE_PERSA)
+				memcpy(SD.rotte[SD.n_rotte++], e->mac[i], 6);
 		}
-		snprintf(path, sizeof(path), "%s/%s", DATA_DIR, e.d_name);
-		FILE *f = fopen(path, "rb");
-		size_t tl = f ? fread(text, 1, sizeof(text) - 1, f) : 0;
-		if (f)
-			fclose(f);
-		text[tl] = '\0';
-		console_t *c = &C.c[C.n];
-		memset(c, 0, sizeof(*c));
-		dw_err pe = dw_registration_from_text(text, tl, &c->reg);
-		memset(text, 0, sizeof(text)); /* contiene le chiavi */
-		if (pe != DW_OK) {
-			memset(c, 0, sizeof(*c)); /* niente chiavi a metà nel posto libero */
-			DW_LOGW("console: registrazione non valida in %s", dw_log_riservato() ? "un file .dwreg" : e.d_name);
-			continue;
-		}
-		if (from_tmp && nfix < MAX_CONSOLES && n < sizeof(fix[0]))
-			memcpy(fix[nfix++], e.d_name, n + 1);
-		c->registered = true;
-		dw_strlcpy(c->name, c->reg.nickname[0] ? c->reg.nickname : "PS5", sizeof(c->name));
-		dw_strlcpy(c->addr, c->reg.host_addr, sizeof(c->addr));
-		for (int i = 0; i < 6; i++)
-			snprintf(c->host_id + 2 * i, sizeof(c->host_id) - 2 * i, "%02X", c->reg.mac[i]);
-		C.n++;
-		DW_LOGI("console: registrata %s (%s)", dw_log_nome(c->name), dw_log_ip(c->addr));
+		for (int i = 0; i < e->strani && C.n < MAX_CONSOLES; i++)
+			if (registrazione_carica(NULL, e->strano[i], testo) != SGR_OK)
+				DW_LOGW("console: un file .dwreg copiato sulla scheda non è valido");
+		if ((!e->intero || (e->altri > 0 && !sgr_pronto())) && SD.ps5 == SGR_OK)
+			SD.ps5 = SGR_NON_ADESSO; /* può mancare una PS5: non è "da registrare" */
+		SD.altri = e->intero && sgr_pronto() && e->altri > 0 && !e->n && !e->token && !e->account;
 	}
-	sceIoDclose(d);
-	for (int i = 0; i < nfix; i++) { /* "<mac>.dwreg.tmp" -> "<mac>.dwreg" */
-		char tmp[SAFE_PATH_MAX], path[SAFE_PATH_MAX];
-		int tn = (int)strlen(fix[i]);
-		snprintf(tmp, sizeof(tmp), "%s/%.*s", DATA_DIR, tn, fix[i]); /* tn < 64: sta in tmp */
-		snprintf(path, sizeof(path), "%s/%.*s", DATA_DIR, tn - 4, fix[i]);
-		dwf_tmp_finisci(tmp, path);
-	}
+	free(testo);
+	free(e);
+}
+
+/* I dati si possono già cifrare? Dopo un aggiornamento no, finché la versione di prima può tornare da sola (dwo_dati_nuovi); poi i
+ * file in chiaro si convertono, anche a Dreamware già aperto. Sempre prima di load_registrations o nel ciclo del menu, mai in
+ * partita. Costa qualche decina di millisecondi una volta sola. */
+static void dati_cifra(void)
+{
+	SD.cambi = dwo_cambi();
+	SD.cifra = dwo_dati_nuovi() && sgr_prova();
+	sgr_modo(SD.cifra);
+	if (SD.cifra)
+		sgr_sistema();
+}
+
+/* A ogni giro del menu: di solito è un confronto */
+static void dati_passo(void)
+{
+	if (!SD.cifra && SD.cambi != dwo_cambi())
+		dati_cifra();
 }
 
 static void on_host(const dw_discovery_host *h, void *user)
@@ -625,7 +657,7 @@ static void snap_finish(void)
 	SN.uid = -1;
 }
 #endif
-static bool g_account_set; /* ID account PSN salvato (ACCOUNT_FILE) */
+static bool g_account_set; /* ID account PSN salvato */
 static volatile uint32_t g_main_ticks; /* giri del ciclo principale (riga dello standby, diagnosi dei blocchi) */
 
 #if DW_STRUMENTI
@@ -835,6 +867,7 @@ enum {
 	ACT_APERTURA,   /* la riga del plugin d'avvio manca, o dwboot non si è visto */
 	ACT_BLOCCO,     /* dwboot non è riuscito a togliere la schermata di blocco di Sony: si riprova */
 	ACT_PS_RIPROVA, /* tasto PS spento dopo un blocco: si riprova */
+	ACT_CANCELLA,   /* via PS5 registrate e accesso PSN, poi riavvio */
 	ACT_LICENSE,
 	ACT_CREDITS,
 };
@@ -1043,8 +1076,11 @@ static void build_model(void)
 		dwp_state ps = dwp_get_state();
 		const char *sub = ps == DWP_LINKED     ? (dwp_refresh_busy() ? "Collegato · controllo l'accesso..."
 		                                                             : "Collegato · si gioca anche fuori casa")
-		                  : ps == DWP_REJECTED ? "Accesso da rifare: {X} per rifarlo con il telefono"
-		                                       : "Non collegato · serve per giocare fuori casa";
+		                  : ps == DWP_REJECTED ? SGT_TESTI[SGT_PSN_DA_RIFARE][OTT_IT]
+		                  : ps == DWP_CHIUSO
+		                      ? SGT_TESTI[dwp_perche() == SGR_ROVINATO || dwp_perche() == SGR_CHIAVE_PERSA ? SGT_PSN_DA_RIFARE
+		                                                                                                   : SGT_PSN_CHIUSO][OTT_IT]
+		                      : "Non collegato · serve per giocare fuori casa";
 		add_item(c, UIG_IT_ACCOUNT, "Account PSN", sub, 0, ACT_ACCOUNT, 0);
 	}
 
@@ -1095,8 +1131,8 @@ static void build_model(void)
 	/* Dreamware: l'app, come suona e si muove, i suoi aggiornamenti e chi l'ha fatta. Voci 0 Tema, 1 Suoni, 2 Sfondo,
 	 * 3 Aggiornamenti ("sel 3 N" dal PC); poi Controllo automatico, solo se questa build ha un canale da cui
 	 * aggiornarsi, Apertura automatica, solo finché non è attiva, Blocco della PSVITA, solo se quello di Sony non si è tolto,
-	 * Tasto PS, solo se dwps è stato saltato, Licenza e Crediti
-	 * (le ultime due, quindi, si spostano) */
+	 * Tasto PS, solo se dwps è stato saltato, Cancella i miei dati, Licenza e Crediti
+	 * (le ultime tre, quindi, si spostano) */
 	c = &g_cat[3];
 	char th[96];
 	snprintf(th, sizeof(th), "%s: %s", g_th->name, g_th->sub);
@@ -1117,6 +1153,7 @@ static void build_model(void)
 		         ott_testo(OTT_IT, g_blocco_aspetta ? OTT_T_BL_SOTTO_ASPETTA : OTT_T_BL_SOTTO_NO), 0, ACT_BLOCCO, 0);
 	if (g_ps_plugin_blocked)
 		add_item(c, UIG_IT_RESTART, ott_testo(OTT_IT, OTT_T_PS_VOCE), ott_testo(OTT_IT, OTT_T_PS_SOTTO), 0, ACT_PS_RIPROVA, 0);
+	add_item(c, UIG_IT_REKEY, SGT_TESTI[SGT_VOCE][OTT_IT], SGT_TESTI[SGT_VOCE_SOTTO][OTT_IT], 0, ACT_CANCELLA, 0);
 	add_item(c, UIG_IT_LICENSE, ott_testo(OTT_IT, OTT_T_LICENZA), ott_testo(OTT_IT, OTT_T_LIC_SOTTO), 0, ACT_LICENSE, 0);
 	add_item(c, UIG_IT_CREDITS, "Crediti", "Componenti di terzi: vedi THIRD_PARTY.md", 0, ACT_CREDITS, 0); /* X 20 volte: LiveArea */
 }
@@ -4197,6 +4234,7 @@ static bool confirm(const dialog4_t *d);
 static int choose(const dialog4_t *d);
 static void register_console(int idx, bool again);
 static void power_dialog(void);
+static int finestra_ott(const ott_finestra *f);
 
 /* La PS5 ha risposto ma non accetta questa Vita (inizializzata, o la Vita tolta
  * dai suoi dispositivi): si offre di registrarla di nuovo, con il PIN. */
@@ -4298,7 +4336,7 @@ static void cb_psn_phase(void *user, dw_psnc_phase ph)
 
 /* Partita via Internet: la sequenza PSN del core dentro dws_run (tappa 2), con i token di
  * psn_vita. Bitrate e tutto il resto come in casa (cfg). */
-static dw_err play_psn(const console_t *k, dws_config *cfg, dw_connect_result *r)
+static dw_err play_psn(const console_t *k, const char *nome_psn, dws_config *cfg, dw_connect_result *r)
 {
 	/* rinnovo prima della partita se all'access token restano meno di 30 minuti (decisione
 	 * dell'utente: rinnovo all'accensione e prima di una partita via Internet); quello
@@ -4324,7 +4362,7 @@ static dw_err play_psn(const console_t *k, dws_config *cfg, dw_connect_result *r
 	po.tokens = dwp_tokens;
 	po.tokens_user = h;
 	/* la PS5 dell'elenco PSN con lo stesso nome di quella registrata in casa */
-	po.console_name = k->reg.nickname[0] ? k->reg.nickname : k->name;
+	po.console_name = nome_psn[0] ? nome_psn : k->name;
 	cfg->psn = &po;
 	cfg->on_psn_phase = cb_psn_phase;
 	DW_LOGI("gioco: %s via Internet, %d kbit/s", dw_log_nome(k->name), cfg->bitrate_kbps);
@@ -4363,6 +4401,14 @@ static void psn_fail_message(const dws_state *s)
 		if (lock_up())
 			return;
 		dwp_take_rejected_notice(); /* lo dice questa finestra: non anche quella dell'XMB */
+		const int q = dwp_get_state() == DWP_CHIUSO ? sgt_per_psn(dwp_perche()) : -1;
+		if (q >= 0) { /* Sony non c'entra: è il file salvato che non si apre */
+			ott_finestra f;
+			sgt_finestra(&f, OTT_IT, q);
+			if (finestra_ott(&f) == 1 && f.o[0])
+				psn_login_flow();
+			return;
+		}
 		dialog4_t d = {"Rifai l'accesso all'account PSN", "Sony non accetta più l'accesso di questa PSVITA.",
 		               "Rifallo con il telefono: ci vuole un minuto.", NULL, "Rifai l'accesso", "Più tardi", NULL, false, NULL, false};
 		if (confirm(&d))
@@ -4519,7 +4565,8 @@ static void play(int idx)
 		toast(TOAST_INFO, "Console da registrare: {X} sulla console per registrarla");
 		return;
 	}
-	if (k.reg_unsaved && save_registration(&k.reg)) {
+	dw_registration *reg = sgr_posto(idx); /* resta lì per tutta la partita: nessuna copia */
+	if (k.reg_unsaved && save_registration(reg)) {
 		cons_lock();
 		C.c[idx].reg_unsaved = false;
 		cons_unlock();
@@ -4572,7 +4619,7 @@ static void play(int idx)
 	 * svegliata anche se non risponde. */
 	G.via_psn = force_psn;
 	uint8_t mac[6];
-	memcpy(mac, k.reg.mac, sizeof(mac)); /* k.reg si azzera a fine partita */
+	memcpy(mac, reg->mac, sizeof(mac));
 	char net_id[DW_BED_NET_MAX];
 	uint64_t bed_ago = 0, bed_now = bed_clock_ms();
 	bool bed_recent = !force_psn && bed_now && net_identity(net_id, sizeof(net_id)) &&
@@ -4600,16 +4647,15 @@ static void play(int idx)
 	/* La PS5 ha cambiato indirizzo (DHCP, router riavviato): vale quello trovato
 	 * dalla ricerca, che la riconosce dal MAC (e dw_connect ricontrolla il MAC a
 	 * quell'indirizzo). Le chiavi restano valide: niente nuovo PIN. */
-	if (!G.via_psn && k.addr[0] && strcmp(k.addr, k.reg.host_addr) != 0) {
+	if (!G.via_psn && k.addr[0] && strcmp(k.addr, reg->host_addr) != 0) {
 		DW_LOGI("gioco: %s ora è a %s (registrata a %s): uso il nuovo indirizzo", dw_log_nome(k.name), dw_log_ip(k.addr),
-		        dw_log_ip(k.reg.host_addr));
-		dw_strlcpy(k.reg.host_addr, k.addr, sizeof(k.reg.host_addr));
-		bool saved = save_registration(&k.reg);
-		cons_lock();
-		dw_strlcpy(C.c[idx].reg.host_addr, k.addr, sizeof(C.c[idx].reg.host_addr));
-		if (!saved)
+		        dw_log_ip(reg->host_addr));
+		dw_strlcpy(reg->host_addr, k.addr, sizeof(reg->host_addr));
+		if (!save_registration(reg)) {
+			cons_lock();
 			C.c[idx].reg_unsaved = true; /* si riprova alla prossima partita */
-		cons_unlock();
+			cons_unlock();
+		}
 	}
 	/* versione appena installata: un avvio arrivato a una partita è riuscito, e una partita cominciata con un plugin
 	 * nuovo si conta. Di solito è la lettura di una variabile; nessun'altra scrittura degli aggiornamenti fino alla fine
@@ -4766,10 +4812,12 @@ static void play(int idx)
 	bool tried_psn_fallback = false;
 	for (;;) {
 		if (G.via_psn) {
-			e = play_psn(&k, &cfg, &r);
+			char nome_psn[sizeof(reg->nickname)]; /* una copia: l'indirizzo del posto, accanto alle chiavi, non gira per la partita */
+			dw_strlcpy(nome_psn, reg->nickname, sizeof(nome_psn));
+			e = play_psn(&k, nome_psn, &cfg, &r);
 			break;
 		}
-		e = dws_run(&k.reg, &cfg, &r);
+		e = dws_run(reg, &cfg, &r);
 		if (!g_streaming)
 			connect_standby_check(); /* niente ripiego via Internet né altri tentativi dopo uno standby */
 		/* sveglia alla cieca senza nessuna risposta in BED_WAKE_MS: la PS5 non è solo in
@@ -4858,7 +4906,6 @@ static void play(int idx)
 	if (g_streaming)
 		dwi_back_map_save(DATA_DIR "/retro_mappa.bin"); /* zone L1/R1: dati per ridisegnarle */
 #endif
-	memset(&k.reg, 0, sizeof(k.reg));
 	bool streamed = g_streaming;
 	g_streaming = false;
 	const dws_state *s = dws_get_state();
@@ -4981,43 +5028,47 @@ static void play(int idx)
 
 /* ------------------------------------------------------------ registrazione con il PIN */
 
-/* ID account PSN (base64 di 8 byte). Si scrive a mano sulla Vita una volta sola
- * (Dreamware è indipendente dal PC; su 3.65 la Vita non si collega a PSN e nel
- * suo registro l'ID è vuoto) e resta in ACCOUNT_FILE. Versione di sviluppo: in
- * chiaro; sigillato nella versione per tutti (docs/DA_FARE.md). */
+/* ID account PSN (base64 di 8 byte). Lo dà l'accesso con il telefono, o si scrive a mano (su 3.65 la PSVITA non si collega a PSN e
+ * nel suo registro l'ID è vuoto). out si azzera con dw_psn_wipe. */
+static sgr_esito g_account_esito; /* dell'ultima account_load */
+
 static bool account_load(char *out, size_t cap)
 {
-	FILE *f = file_open_read(ACCOUNT_FILE);
-	if (!f)
-		return false;
-	size_t n = fread(out, 1, cap - 1, f);
-	fclose(f);
-	out[n] = '\0';
-	while (n > 0 && (out[n - 1] == '\n' || out[n - 1] == '\r' || out[n - 1] == ' '))
-		out[--n] = '\0';
 	uint8_t acc[DW_PSN_ACCOUNT_ID_SIZE];
-	return dw_account_id_parse(out, acc) == DW_OK;
+	size_t n = 0;
+	char *testo = (char *)malloc(SGR_TESTO_MAX);
+	out[0] = '\0';
+	if (!testo)
+		return false;
+	g_account_esito = sgr_leggi(DW_SIG_ACCOUNT, NULL, testo, SGR_TESTO_MAX, &n);
+	bool ok = g_account_esito == SGR_OK;
+	while (ok && n > 0 && (testo[n - 1] == '\n' || testo[n - 1] == '\r' || testo[n - 1] == ' '))
+		testo[--n] = '\0';
+	ok = ok && n < cap && dw_account_id_parse(testo, acc) == DW_OK;
+	if (ok)
+		memcpy(out, testo, n + 1);
+	dw_psn_wipe(acc, sizeof(acc));
+	dw_psn_wipe(testo, SGR_TESTO_MAX);
+	free(testo);
+	return ok;
 }
 
-/* con file_save: mai un account.txt vuoto o a metà (stesso testo di prima, senza a capo) */
 static bool account_save(const char *b64)
 {
-	return file_save(ACCOUNT_FILE, b64, strlen(b64));
+	return sgr_salva(DW_SIG_ACCOUNT, NULL, b64, strlen(b64), true);
 }
 
 /* Testo scritto -> base64. Si accettano i 12 caratteri in base64 (con '=' finale)
  * o il numero dell'ID (fino a 20 cifre, più facile da scrivere): 8 byte
  * little-endian come gli altri client. 12 sole cifre non sono un base64 valido
  * da 8 byte (ne darebbero 9): nessuna ambiguità. */
-static bool account_normalize(const char *in, char *b64, size_t cap)
+static bool account_normalizza(const char *in, char *b64, size_t cap, char t[48], uint8_t acc[DW_PSN_ACCOUNT_ID_SIZE])
 {
-	char t[48];
 	size_t n = 0;
-	for (const char *p = in; *p && n + 1 < sizeof(t); p++)
+	for (const char *p = in; *p && n + 1 < 48; p++)
 		if (*p != ' ')
 			t[n++] = *p;
 	t[n] = '\0';
-	uint8_t acc[DW_PSN_ACCOUNT_ID_SIZE];
 	if (dw_account_id_parse(t, acc) == DW_OK) {
 		dw_strlcpy(b64, t, cap);
 		return true;
@@ -5037,7 +5088,17 @@ static bool account_normalize(const char *in, char *b64, size_t cap)
 		return false;
 	for (int i = 0; i < DW_PSN_ACCOUNT_ID_SIZE; i++)
 		acc[i] = (uint8_t)(v >> (8 * i));
-	return dw_base64_encode(acc, sizeof(acc), b64, cap) > 0;
+	return dw_base64_encode(acc, DW_PSN_ACCOUNT_ID_SIZE, b64, cap) > 0;
+}
+
+static bool account_normalize(const char *in, char *b64, size_t cap)
+{
+	char t[48];
+	uint8_t acc[DW_PSN_ACCOUNT_ID_SIZE];
+	const bool ok = account_normalizza(in, b64, cap, t, acc);
+	dw_psn_wipe(t, sizeof(t));
+	dw_psn_wipe(acc, sizeof(acc));
+	return ok;
 }
 
 static void utf8_to_utf16(const char *s, SceWChar16 *w, size_t cap)
@@ -5658,15 +5719,19 @@ static void zone_editor(void)
 /* Chiede l'ID account e lo salva; true se c'è un ID valido. */
 static bool ask_account(void)
 {
-	char cur[48] = "", in[64], b64[24];
-	account_load(cur, sizeof(cur));
-	if (!ime_text("ID account PSN (12 caratteri o numero)", false, 24, cur, in, sizeof(in)))
+	char in[64], b64[24];
+	/* campo vuoto: quello salvato non si mostra (la PSVITA può fotografare lo schermo dopo un blocco) */
+	if (!ime_text("ID account PSN (12 caratteri o numero)", false, 24, NULL, in, sizeof(in)))
 		return false;
-	if (!account_normalize(in, b64, sizeof(b64))) {
+	const bool valido = account_normalize(in, b64, sizeof(b64));
+	dw_psn_wipe(in, sizeof(in));
+	if (!valido) {
 		toast(TOAST_WARN, "ID account non valido: 12 caratteri con = finale, o solo cifre");
 		return false;
 	}
-	if (!account_save(b64)) {
+	const bool salvato = account_save(b64);
+	dw_psn_wipe(b64, sizeof(b64));
+	if (!salvato) {
 		toast(TOAST_WARN, "ID account: salvataggio non riuscito");
 		return false;
 	}
@@ -5718,7 +5783,7 @@ static bool account_bytes(uint8_t out[DW_PSN_ACCOUNT_ID_SIZE])
 {
 	char b64[48] = "";
 	bool ok = account_load(b64, sizeof(b64)) && dw_account_id_parse(b64, out) == DW_OK;
-	memset(b64, 0, sizeof(b64));
+	dw_psn_wipe(b64, sizeof(b64));
 	return ok;
 }
 
@@ -6032,7 +6097,7 @@ static void psn_login_flow(void)
 		char code[DW_PSN_CODE_MAX];
 		dw_err ce = dw_psn_extract_code(in, code, sizeof(code));
 		bool sony_error = strstr(in, "error=") != NULL;
-		memset(in, 0, sizeof(in));
+		dw_psn_wipe(in, sizeof(in));
 		if (ce != DW_OK) {
 			v.note = sony_error ? "Sony ha annullato l'accesso: rifallo dal telefono."
 			                    : "Non trovo il codice: scrivi i 6 caratteri dopo \"code=\".";
@@ -6044,7 +6109,7 @@ static void psn_login_flow(void)
 			frame(overlay_login_wait, NULL);
 		}
 		bool started = dwp_login_start(code, duid);
-		memset(code, 0, sizeof(code));
+		dw_psn_wipe(code, sizeof(code));
 		if (!started) {
 			v.note = "Accesso non avviato: riprova.";
 			continue;
@@ -6065,7 +6130,7 @@ static void psn_login_flow(void)
 				bool changed = had && saved_acc && account_bytes(a1) && memcmp(a0, a1, sizeof(a0)) != 0;
 				memset(a0, 0, sizeof(a0));
 				memset(a1, 0, sizeof(a1));
-				memset(res.account_b64, 0, sizeof(res.account_b64));
+				dw_psn_wipe(res.account_b64, sizeof(res.account_b64));
 				DW_LOGI("psn: ID account dall'accesso %s%s", saved_acc ? "salvato" : "NON salvato",
 				        changed ? " (diverso da quello di prima)" : "");
 				if (changed) {
@@ -6084,7 +6149,7 @@ static void psn_login_flow(void)
 			linked = res.saved;
 			break;
 		}
-		memset(res.account_b64, 0, sizeof(res.account_b64));
+		dw_psn_wipe(res.account_b64, sizeof(res.account_b64));
 		if (res.status == DW_PSN_AUTH_CODE_BAD) {
 			v.note = "Codice non accettato: è scaduto, già usato o scritto male. Rifai l'accesso dal telefono e "
 			         "scrivi subito il codice nuovo.";
@@ -6120,8 +6185,10 @@ static void psn_unlink_confirm(void)
 			wait_lock_input();
 			frame(overlay_login_wait, (void *)"Controllo l'accesso");
 		}
-		dwp_unlink();
-		toast(TOAST_OK, "Account PSN scollegato");
+		if (dwp_unlink())
+			toast(TOAST_OK, "Account PSN scollegato");
+		else
+			toast(TOAST_WARN, SGT_TESTI[SGT_NON_SCOLLEGATO][OTT_IT]);
 	}
 }
 
@@ -6129,10 +6196,28 @@ static void psn_unlink_confirm(void)
 static void account_menu(void)
 {
 	int c;
+	sgr_segreto_riprova(); /* di solito è un confronto */
 	switch (dwp_get_state()) {
 	case DWP_LINKED: {
 		dialog4_t d = {"Account PSN collegato", "Puoi giocare anche fuori casa, via Internet.",
-		               "Il gioco in casa non cambia.", NULL, "Rifai l'accesso", "Chiudi", NULL, false, "Scollega", false};
+		               sgr_protezione_ridotta() ? SGT_TESTI[SGT_RIDOTTA][OTT_IT] : "Il gioco in casa non cambia.", NULL, "Rifai l'accesso", "Chiudi", NULL, false, "Scollega", false};
+		c = choose(&d);
+		if (c == 1)
+			psn_login_flow();
+		else if (c == 3)
+			psn_unlink_confirm();
+		break;
+	}
+	case DWP_CHIUSO: {
+		dwp_rileggi(); /* forse la scheda adesso risponde */
+		if (dwp_get_state() != DWP_CHIUSO) {
+			account_menu();
+			return;
+		}
+		const int q = sgt_per_psn(dwp_perche());
+		ott_finestra f;
+		sgt_finestra(&f, OTT_IT, q < 0 ? SGT_F_NON_ADESSO_PSN : q);
+		dialog4_t d = {f.titolo, f.riga1, f.riga2, NULL, "Rifai l'accesso", "Chiudi", NULL, false, "Scollega", false};
 		c = choose(&d);
 		if (c == 1)
 			psn_login_flow();
@@ -6169,8 +6254,7 @@ static void account_menu(void)
 static struct {
 	volatile bool done;
 	dw_err e;
-	uint32_t reason;
-	dw_registration reg;
+	uint32_t reason; /* la registrazione arriva in sgr_posto(POSTO_PIN) */
 	char ip[46], account[24];
 	uint32_t pin;
 	dw_target target;
@@ -6181,7 +6265,7 @@ static int regist_thread(SceSize args, void *argp)
 	(void)args;
 	(void)argp;
 	/* NULL: la risposta decifrata della console (chiavi in chiaro) non si tiene e non si scrive mai, si azzera lì */
-	R.e = dw_regist_run(R.ip, R.target, R.account, R.pin, &R.reg, &R.reason, NULL);
+	R.e = dw_regist_run(R.ip, R.target, R.account, R.pin, sgr_posto(POSTO_PIN), &R.reason, NULL);
 	R.done = true;
 	return 0;
 }
@@ -6202,18 +6286,24 @@ static void overlay_regist_wait(void *arg)
 	overlay_dialog4(&d);
 }
 
-/* .dwreg con file_save (temporaneo sincronizzato e poi rinominato): mai un file a metà
- * (memory card piena, corrente mancata) che load_registrations scarterebbe. Se la rinomina
- * non riesce il .tmp resta e load_registrations lo usa. */
+/* reg sta in sgr_posto. Mai un file a metà: segreti.h. */
 static bool save_registration(const dw_registration *reg)
 {
-	char text[1024], mac[13], path[96];
-	int tl = dw_registration_to_text(reg, text, sizeof(text));
-	dw_hex_encode(reg->mac, sizeof(reg->mac), mac, sizeof(mac));
-	snprintf(path, sizeof(path), DATA_DIR "/%s.dwreg", mac);
-	bool ok = tl > 0 && file_save(path, text, (size_t)tl);
-	memset(text, 0, sizeof(text)); /* contiene le chiavi */
+	char *testo = (char *)malloc(1024);
+	const int n = testo ? dw_registration_to_text(reg, testo, 1024) : 0;
+	const bool ok = n > 0 && sgr_salva(DW_SIG_REGISTRAZIONE, reg->mac, testo, (size_t)n, true);
+	if (testo)
+		dw_psn_wipe(testo, 1024); /* contiene le chiavi */
+	free(testo);
 	return ok;
+}
+
+static bool account_c_e(void)
+{
+	uint8_t id[DW_PSN_ACCOUNT_ID_SIZE];
+	const bool si = account_bytes(id);
+	dw_psn_wipe(id, sizeof(id));
+	return si;
 }
 
 /* Registra la console idx: ID account (se manca), istruzioni, PIN, abbinamento. */
@@ -6227,8 +6317,13 @@ static void register_console(int idx, bool again)
 	cons_unlock();
 	if (!valid)
 		return;
-	char account[24];
-	if (!account_load(account, sizeof(account))) {
+	if (!account_c_e()) {
+		if (g_account_esito == SGR_NON_ADESSO) { /* c'è: rifare l'accesso non serve */
+			ott_finestra f;
+			sgt_finestra(&f, OTT_IT, SGT_F_NON_ADESSO_PS5);
+			finestra_ott(&f);
+			return;
+		}
 		/* niente ID account: l'accesso PSN con il telefono lo dà da solo (e serve anche fuori
 		 * casa); scriverlo a mano resta il ripiego */
 		dialog4_t d = {"Serve il tuo account PSN", "Collegalo con il telefono (serve anche fuori casa),",
@@ -6238,7 +6333,7 @@ static void register_console(int idx, bool again)
 			psn_login_flow();
 		else if (c == 3)
 			ask_account();
-		if (!account_load(account, sizeof(account)))
+		if (!account_c_e())
 			return;
 	}
 	char title[96];
@@ -6251,22 +6346,30 @@ static void register_console(int idx, bool again)
 	uint32_t pin;
 	if (!ime_text("PIN di 8 cifre mostrato dalla PS5", true, 8, NULL, pin_s, sizeof(pin_s)))
 		return;
-	if (dw_regist_parse_pin(pin_s, &pin) != DW_OK) {
+	const dw_err pin_e = dw_regist_parse_pin(pin_s, &pin);
+	dw_psn_wipe(pin_s, sizeof(pin_s));
+	if (pin_e != DW_OK) {
 		toast(TOAST_WARN, "Il PIN deve avere 8 cifre");
 		return;
 	}
 	/* abbinamento in un thread: l'interfaccia resta viva (qualche secondo) */
+	dw_registration *nuova = sgr_posto(POSTO_PIN);
 	memset(&R, 0, sizeof(R));
+	dw_psn_wipe(nuova, sizeof(*nuova));
 	dw_strlcpy(R.ip, k.addr, sizeof(R.ip));
-	dw_strlcpy(R.account, account, sizeof(R.account));
-	memset(account, 0, sizeof(account));
+	if (!account_load(R.account, sizeof(R.account))) { /* c'era un attimo fa: la scheda adesso non risponde */
+		toast(TOAST_WARN, "Registrazione non avviata");
+		return;
+	}
 	R.pin = pin;
+	dw_psn_wipe(&pin, sizeof(pin));
 	R.target = dw_target_is_ps5(k.target) ? k.target : DW_TARGET_PS5_1;
 	g_registering = true;
 	DW_LOGI("ui: registrazione di %s (%s)", dw_log_nome(k.name), dw_log_ip(k.addr));
 	SceUID th = sceKernelCreateThread("dw_regist", regist_thread, 160, 64 * 1024, 0, SCE_KERNEL_CPU_MASK_USER_0, NULL);
 	if (th < 0 || sceKernelStartThread(th, 0, NULL) < 0) {
 		g_registering = false;
+		dw_psn_wipe(&R, sizeof(R));
 		toast(TOAST_WARN, "Registrazione non avviata");
 		return;
 	}
@@ -6278,7 +6381,8 @@ static void register_console(int idx, bool again)
 	sceKernelWaitThreadEnd(th, NULL, NULL);
 	sceKernelDeleteThread(th);
 	g_registering = false;
-	memset(R.account, 0, sizeof(R.account));
+	dw_psn_wipe(R.account, sizeof(R.account));
+	R.pin = 0;
 	DW_LOGI("ui: registrazione: %s, motivo 0x%08x", dw_err_str(R.e), (unsigned)R.reason);
 	if (R.e != DW_OK) {
 		char msg[128];
@@ -6295,26 +6399,25 @@ static void register_console(int idx, bool again)
 		} else {
 			snprintf(msg, sizeof(msg), "La PS5 non risponde: è aperta Collega dispositivo?");
 		}
-		memset(&R.reg, 0, sizeof(R.reg)); /* può avere già una delle due chiavi */
+		dw_psn_wipe(nuova, sizeof(*nuova)); /* può avere già una delle due chiavi */
 		toast(TOAST_WARN, msg);
 		return;
 	}
 	/* La PS5 ha già accettato l'abbinamento: anche se il salvataggio fallisce
 	 * (memory card piena) la console resta usabile in questa sessione e il
 	 * salvataggio si riprova al prossimo gioco. */
-	bool saved = save_registration(&R.reg);
+	bool saved = save_registration(nuova);
 	cons_lock();
 	if (idx < C.n) {
 		console_t *c = &C.c[idx];
-		memset(&c->reg, 0, sizeof(c->reg));
-		c->reg = R.reg;
+		memcpy(sgr_posto(idx), nuova, sizeof(*nuova));
 		c->registered = true;
 		c->reg_unsaved = !saved;
-		if (R.reg.nickname[0])
-			dw_strlcpy(c->name, R.reg.nickname, sizeof(c->name));
+		if (nuova->nickname[0])
+			dw_strlcpy(c->name, nuova->nickname, sizeof(c->name));
 	}
 	cons_unlock();
-	memset(&R.reg, 0, sizeof(R.reg));
+	dw_psn_wipe(nuova, sizeof(*nuova));
 	char msg[128];
 	if (saved)
 		snprintf(msg, sizeof(msg), "%s registrata: {X} per giocare", k.name);
@@ -6462,6 +6565,7 @@ static void ota_pagina_apri(void);
 static void ps_riprova(void);
 static void apertura_automatica(void);
 static void blocco_menu(void);
+static void dati_cancella(void);
 
 static void activate(const item_t *it)
 {
@@ -6544,6 +6648,9 @@ static void activate(const item_t *it)
 			do_reboot();
 		break;
 	}
+	case ACT_CANCELLA:
+		dati_cancella();
+		break;
 	case ACT_LICENSE:
 		licenza_apri();
 		break;
@@ -6961,6 +7068,7 @@ static struct {
 	uint64_t servono, liberi;
 	char precedente[6];      /* la versione P, "" = non c'è */
 	bool riavvio;            /* tornando a P la PSVITA si riavvia */
+	bool perde;              /* P non legge i dati cifrati: PS5 e accesso PSN da rifare */
 	bool spegni;             /* tasto di accensione tenuto: chiusa la pagina, "Spegnere la PSVITA?" */
 	pg_passo dopo;           /* da mostrare dopo lo sblocco (ciclo del menu); PG_CHIUDI = niente */
 } PG;
@@ -7110,7 +7218,7 @@ static pg_passo pg_stato(void)
 		dwo_continua(); /* apre lei la sua finestra (ota_finestra); il seguito lo fa dwo_passo_menu */
 		return PG_CHIUDI;
 	}
-	dwo_precedente(PG.precedente, sizeof(PG.precedente), &PG.riavvio);
+	dwo_precedente(PG.precedente, sizeof(PG.precedente), &PG.riavvio, &PG.perde);
 	if (s.pallino)
 		pg_vista(&r, s.serie);
 	ott_schermata(&f, OTT_IT, &s, DW_VERSIONE, PG.precedente);
@@ -7307,7 +7415,7 @@ static pg_passo pg_torna(void)
 {
 	ott_finestra f;
 	pg_passo no;
-	ott_ritorno(&f, OTT_IT, PG.precedente, PG.riavvio);
+	ott_ritorno(&f, OTT_IT, PG.precedente, PG.riavvio, PG.perde);
 	if (finestra_ott(&f) != 1)
 		return PG_CHIUDI;
 	if (!pg_libero(false, OTT_T_TORNO, PG.precedente, &no))
@@ -7510,6 +7618,91 @@ static void blocco_menu(void)
 		do_reboot();
 }
 
+/* ---- dati salvati (segreti.h): quelli che non si aprono, e Dreamware > Cancella i miei dati */
+
+/* "Togli i dati", con la seconda conferma. ps5 = le registrazioni che non si apriranno più; se no l'accesso PSN (esito) */
+static void dati_togli(bool ps5, sgr_esito esito)
+{
+	ott_finestra f;
+	sgt_finestra(&f, OTT_IT, SGT_F_TOGLI);
+	if (finestra_ott(&f) != 1)
+		return;
+	bool ok = true;
+	if (ps5) {
+		for (int i = 0; i < SD.n_rotte; i++)
+			ok = (sgr_togli_se(DW_SIG_REGISTRAZIONE, SD.rotte[i], SGR_ROVINATO) ||
+			      sgr_togli_se(DW_SIG_REGISTRAZIONE, SD.rotte[i], SGR_CHIAVE_PERSA)) && ok;
+		SD.n_rotte = 0;
+	} else if (esito == SGR_MANCA) {
+		ok = sgr_togli_altri();
+	} else {
+		ok = sgr_togli_se(DW_SIG_TOKEN, NULL, esito);
+		dwp_rileggi();
+	}
+	toast(ok ? TOAST_OK : TOAST_WARN, SGT_TESTI[ok ? SGT_TOLTI : SGT_NON_TOLTI][OTT_IT]);
+}
+
+/* Una volta per apertura, fuori dalla schermata di blocco: una finestra per ogni cosa che non si è aperta. Torna alla prossima
+ * apertura finché non si risolve. true = c'è stata una finestra. */
+static bool dati_finestre(bool appena_sbloccato)
+{
+	if (SD.detto || dw_time_us() - V.t0 < 1000000 || lock_up() || appena_sbloccato || PG.dopo != PG_CHIUDI || T.cur.text[0] ||
+	    T.dopo.text[0] || dwo_messaggio_in_arrivo())
+		return false;
+	SD.detto = true;
+	const unsigned s0 = g_suspend_n, r0 = g_resume_n;
+	ott_finestra f;
+	const int ps5 = sgt_per_ps5(SD.ps5);
+	const int psn = dwp_get_state() == DWP_CHIUSO ? sgt_per_psn(dwp_perche()) : -1;
+	if (ps5 >= 0) {
+		sgt_finestra(&f, OTT_IT, ps5);
+		if (finestra_ott(&f) == 3)
+			dati_togli(true, SGR_OK);
+	}
+	if (SD.altri) {
+		sgt_finestra(&f, OTT_IT, SGT_F_ALTRA_PSVITA);
+		if (finestra_ott(&f) == 3)
+			dati_togli(false, SGR_MANCA);
+	}
+	if (psn >= 0 && psn != ps5) { /* "versione più nuova" una volta sola */
+		sgt_finestra(&f, OTT_IT, psn);
+		const int c = finestra_ott(&f);
+		if (c == 1 && f.o[0])
+			psn_login_flow();
+		else if (c == 3)
+			dati_togli(false, dwp_perche());
+	}
+	if (V.lock || standby_since(s0, r0) || power_hold_pending())
+		SD.detto = false; /* chiuse da uno standby o dal tasto di accensione: non lette, si ripetono */
+	return ps5 >= 0 || SD.altri || psn >= 0;
+}
+
+static void dati_cancella(void)
+{
+	ott_finestra f;
+	sgt_finestra(&f, OTT_IT, SGT_F_CANCELLA);
+	if (finestra_ott(&f) != 1)
+		return;
+	DW_LOGI("ui: cancella i miei dati, chiesto dall'utente");
+	/* chi può riscrivere l'accesso finisce prima */
+	dwo_rete_ferma();
+	while ((dwp_refresh_busy() || dwp_login_busy() || dwo_rete_occupata()) && !g_quit) {
+		wait_lock_input();
+		frame(overlay_login_wait, (void *)SGT_TESTI[SGT_CANCELLO][OTT_IT]);
+	}
+	cons_lock(); /* prima la memoria: una registrazione non salvata non deve tornare */
+	for (int i = 0; i < C.n; i++)
+		C.c[i].registered = C.c[i].reg_unsaved = false;
+	cons_unlock();
+	const bool ok = sgr_cancella_tutto();
+	sceIoRemove(GAME_LOG_FILE);
+	g_account_set = false;
+	dwp_rileggi();
+	sgt_finestra(&f, OTT_IT, ok ? SGT_F_CANCELLATI : SGT_F_NON_TUTTI);
+	finestra_ott(&f);
+	do_reboot(); /* anche se la finestra l'ha chiusa uno standby: in memoria non deve restare niente */
+}
+
 /* ---- Dreamware > Apertura automatica (avvio_auto.h): la domanda, la riga in config.txt, il riavvio. Anche da sola alla prima
  * apertura (apertura_proponi). */
 static void apertura_automatica(void)
@@ -7563,6 +7756,48 @@ static bool apertura_proponi(bool appena_sbloccato)
 	if (aggiornamento)
 		return false;
 	apertura_automatica();
+	return true;
+}
+
+/* ---- Dreamware Update installata da qui, se manca (installa_update.h): alla prima apertura dopo dreamware.vpk, prima della
+ * domanda sull'apertura automatica, che porta al riavvio. Non si chiede niente: solo l'attesa, e una finestra se non riesce. */
+static void update_giro(void *a)
+{
+	sceKernelPowerTick(SCE_KERNEL_POWER_TICK_DISABLE_AUTO_SUSPEND);
+	attesa_giro((attesa_t *)a);
+}
+
+/* Nel ciclo del menu, con le stesse attenzioni di apertura_proponi; si guarda una volta per apertura. true = si è visto
+ * qualcosa. */
+static bool update_prepara(bool appena_sbloccato)
+{
+	static bool guardato;
+	static iup_esito esito; /* quello ancora da dire: aspetta che la schermata di blocco non ci sia */
+	if ((guardato && !iup_da_dire(esito)) || dw_time_us() - V.t0 < 1000000 || lock_up() || appena_sbloccato ||
+	    PG.dopo != PG_CHIUDI || T.cur.text[0] || T.dopo.text[0] || g_riattivato || dwo_messaggio_in_arrivo())
+		return false;
+	if (!guardato) {
+		guardato = true;
+		if (!iup_serve() || !dwo_scarico_libero())
+			return false;
+		attesa_t a;
+		attesa_inizia(&a, OTT_T_UP_PREPARO, NULL);
+		a.pulsante = false;
+		ott_componi(a.riga, sizeof(a.riga), OTT_IT, OTT_T_NON_SPEGNERE, NULL, NULL, 0, 0);
+		menu_ps_lock(true); /* come VitaShell: non si esce mentre il sistema installa */
+		uig_mem_log("prima di Dreamware Update");
+		esito = iup_installa(update_giro, &a);
+		uig_mem_log("dopo Dreamware Update");
+		menu_ps_lock(appliance_mode());
+		ota_voce_rileggi();
+		if (a.spegni)
+			power_dialog();
+		return true;
+	}
+	ott_finestra f;
+	ott_update(&f, OTT_IT, esito);
+	esito = IUP_OK;
+	finestra_ott(&f);
 	return true;
 }
 
@@ -7904,7 +8139,7 @@ static int finto_delicata(int k, const finto_dati *o)
 static int finto_ritorno(int k, const finto_dati *o)
 {
 	ott_finestra f;
-	ott_ritorno(&f, OTT_IT, o->precedente, k != 0);
+	ott_ritorno(&f, OTT_IT, o->precedente, k != 0, false);
 	return finestra_ott(&f);
 }
 
@@ -8356,12 +8591,10 @@ int main(int argc, char *argv[])
 		g_wifi_restore_pending = true;
 		wifi_restore_try("avvio");
 	}
+	sgr_avvio();
+	dati_cifra();
 	load_registrations();
-	{
-		char acc[48];
-		g_account_set = account_load(acc, sizeof(acc));
-		memset(acc, 0, sizeof(acc));
-	}
+	g_account_set = account_c_e();
 	dwp_init(); /* Account PSN: solo lo stato del file, il rinnovo parte con il Wi-Fi */
 #if DW_STRUMENTI
 	SceIoStat wst;
@@ -8677,7 +8910,13 @@ int main(int argc, char *argv[])
 			touch_ignore(&xt);
 			last = dw_time_us();
 		}
-		if (apertura_proponi(just_unlocked)) {
+		dati_passo(); /* dopo la conferma di un aggiornamento: da qui i dati si cifrano */
+		if (dati_finestre(just_unlocked)) {
+			prev = ~0u;
+			touch_ignore(&xt);
+			last = dw_time_us();
+		}
+		if (update_prepara(just_unlocked) || apertura_proponi(just_unlocked)) {
 			prev = ~0u;
 			touch_ignore(&xt);
 			last = dw_time_us();

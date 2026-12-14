@@ -3,6 +3,7 @@
 #include "dw/http.h"
 #include "dw/log.h"
 #include "dw/net.h"
+#include "dw/psn.h"
 
 #include <string.h>
 
@@ -36,8 +37,9 @@ static dw_err fail(dw_connect_result *r, dw_connect_status st, dw_err e)
 	return e;
 }
 
-dw_err dw_connect(dw_session *s, const dw_registration *reg, const char *addr, const dw_connect_opts *opts,
-                  dw_connect_result *r)
+/* cred: la credenziale del risveglio (nasce dalla RegistKey), di dw_connect che la azzera a ogni uscita */
+static dw_err connetti(dw_session *s, const dw_registration *reg, const char *addr, const dw_connect_opts *opts,
+                       dw_connect_result *r, uint64_t *cred)
 {
 	dw_connect_opts def;
 	if (!opts) {
@@ -67,8 +69,7 @@ dw_err dw_connect(dw_session *s, const dw_registration *reg, const char *addr, c
 	if (r->blind || r->host.state != DW_HOST_STATE_READY) {
 		if (!opts->wake)
 			return fail(r, DW_CONNECT_STANDBY, DW_ERR_INVALID);
-		uint64_t cred = 0;
-		if (dw_regist_key_to_credential(reg->regist_key_hex, &cred) != DW_OK)
+		if (dw_regist_key_to_credential(reg->regist_key_hex, cred) != DW_OK)
 			return fail(r, DW_CONNECT_BAD_REGIST_KEY, DW_ERR_INVALID);
 		if (r->blind) {
 			memset(&r->host, 0, sizeof(r->host)); /* stato sconosciuto finché non risponde */
@@ -83,7 +84,7 @@ dw_err dw_connect(dw_session *s, const dw_registration *reg, const char *addr, c
 				return fail(r, DW_CONNECT_CANCELLED, DW_ERR_UNKNOWN);
 			uint64_t now = dw_time_ms();
 			if (now >= next_wake) { /* un WAKEUP al secondo, come chiaki-ng */
-				if (dw_discovery_wakeup(addr, true, cred) != DW_OK)
+				if (dw_discovery_wakeup(addr, true, *cred) != DW_OK)
 					DW_LOGW("connessione: invio del wake fallito");
 				wakes++;
 				next_wake = now + 1000;
@@ -156,6 +157,15 @@ dw_err dw_connect(dw_session *s, const dw_registration *reg, const char *addr, c
 	}
 	r->status = DW_CONNECT_OK;
 	return DW_OK;
+}
+
+dw_err dw_connect(dw_session *s, const dw_registration *reg, const char *addr, const dw_connect_opts *opts,
+                  dw_connect_result *r)
+{
+	uint64_t cred = 0;
+	dw_err e = connetti(s, reg, addr, opts, r, &cred);
+	dw_psn_wipe(&cred, sizeof(cred));
+	return e;
 }
 
 void dw_bed_memo_set(dw_bed_memo *m, const uint8_t mac[6], const char *net, uint64_t now_ms)

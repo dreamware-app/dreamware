@@ -270,6 +270,18 @@ TEST(test_oi_dwboot_valuta);
 TEST(test_avvio_riga);
 TEST(test_avvio_riga_lunghezze);
 TEST(test_avvio_auto);
+TEST(test_installa_update);
+TEST(test_hkdf_sha256);
+TEST(test_aes256_gcm);
+TEST(test_sigillo_congelati);
+TEST(test_sigillo_copia);
+TEST(test_sigillo_giro);
+TEST(test_sigillo_ogni_bit);
+TEST(test_sigillo_perche);
+TEST(test_sigillo_nomi);
+TEST(test_segreti);
+TEST(test_pulizia_pila);
+TEST(test_pulizia_strutture);
 TEST(test_blocco);
 TEST(test_oi_guardia_sviluppo);
 TEST(test_ot4_opzioni);
@@ -546,6 +558,18 @@ static const struct {
 	{"avvio_riga", test_avvio_riga},
 	{"avvio_riga_lunghezze", test_avvio_riga_lunghezze},
 	{"avvio_auto", test_avvio_auto},
+	{"installa_update", test_installa_update},
+	{"hkdf_sha256", test_hkdf_sha256},
+	{"aes256_gcm", test_aes256_gcm},
+	{"sigillo_congelati", test_sigillo_congelati},
+	{"sigillo_copia", test_sigillo_copia},
+	{"sigillo_giro", test_sigillo_giro},
+	{"sigillo_ogni_bit", test_sigillo_ogni_bit},
+	{"sigillo_perche", test_sigillo_perche},
+	{"sigillo_nomi", test_sigillo_nomi},
+	{"segreti", test_segreti},
+	{"pulizia_pila", test_pulizia_pila},
+	{"pulizia_strutture", test_pulizia_strutture},
 	{"blocco", test_blocco},
 	{"oi_guardia_sviluppo", test_oi_guardia_sviluppo},
 	{"ot4_opzioni", test_ot4_opzioni},

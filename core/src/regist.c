@@ -5,6 +5,7 @@
 #include "dw/http.h"
 #include "dw/log.h"
 #include "dw/net.h"
+#include "dw/psn.h"
 
 #include "rp_keys.h"
 
@@ -41,10 +42,10 @@ dw_err dw_account_id_parse(const char *b64, uint8_t out[DW_PSN_ACCOUNT_ID_SIZE])
 		return DW_ERR_INVALID;
 	uint8_t tmp[16];
 	int n = dw_base64_decode(b64, strlen(b64), tmp, sizeof(tmp));
-	if (n != DW_PSN_ACCOUNT_ID_SIZE)
-		return DW_ERR_INVALID;
-	memcpy(out, tmp, DW_PSN_ACCOUNT_ID_SIZE);
-	return DW_OK;
+	if (n == DW_PSN_ACCOUNT_ID_SIZE)
+		memcpy(out, tmp, DW_PSN_ACCOUNT_ID_SIZE);
+	dw_psn_wipe(tmp, sizeof(tmp));
+	return n == DW_PSN_ACCOUNT_ID_SIZE ? DW_OK : DW_ERR_INVALID;
 }
 
 dw_err dw_regist_parse_pin(const char *s, uint32_t *pin)
@@ -174,14 +175,6 @@ static bool hex_field(const char *value, uint8_t *out, size_t want, bool exact)
 	return dw_hex_decode(value, hl, out, want) >= 0;
 }
 
-/* Azzera un buffer con segreti (scrittura che il compilatore non può togliere). */
-static void secure_zero(void *p, size_t n)
-{
-	volatile uint8_t *v = (volatile uint8_t *)p;
-	while (n--)
-		*v++ = 0;
-}
-
 /* h (DW_HTTP_MAX_HEADERS posti): di chi chiama, che lo azzera (RegistKey e RP-Key restano lì in chiaro) */
 static dw_err parse_payload(const dw_rpcrypt *crypt, dw_target target, uint8_t *body, size_t len, dw_registration *out,
                             dw_http_header *h)
@@ -224,10 +217,11 @@ static dw_err parse_payload(const dw_rpcrypt *crypt, dw_target target, uint8_t *
 	}
 	dw_strlcpy(out->regist_key_hex, rk, sizeof(out->regist_key_hex));
 	/* Solo un avviso: rifiutare qui farebbe perdere un abbinamento già accettato. */
-	uint64_t cred;
+	uint64_t cred = 0;
 	if (dw_regist_key_to_credential(rk, &cred) != DW_OK)
 		DW_LOGW("registrazione: RegistKey (%zu caratteri) non convertibile nella credenziale "
 		        "del wake: il wake potrebbe non funzionare", strlen(rk));
+	dw_psn_wipe(&cred, sizeof(cred));
 	if (!key || !hex_field(key, out->rp_key, sizeof(out->rp_key), true)) {
 		if (key)
 			DW_LOGE("registrazione: RP-Key di %zu caratteri, attesi 32 esadecimali", strlen(key));
@@ -256,7 +250,7 @@ dw_err dw_regist_parse_payload(const dw_rpcrypt *crypt, dw_target target, uint8_
 {
 	dw_http_header h[DW_HTTP_MAX_HEADERS];
 	dw_err e = parse_payload(crypt, target, body, len, out, h);
-	secure_zero(h, sizeof(h));
+	dw_psn_wipe(h, sizeof(h));
 	return e;
 }
 
@@ -424,10 +418,10 @@ dw_err dw_regist_run(const char *host_ip, dw_target target, const char *account_
 	}
 	dw_strlcpy(out->host_addr, host_ip, sizeof(out->host_addr));
 out:
-	secure_zero(ambassador, sizeof(ambassador));
-	secure_zero(payload, sizeof(payload));
-	secure_zero(resp_buf, sizeof(resp_buf));
-	secure_zero(&crypt, sizeof(crypt));
+	dw_psn_wipe(ambassador, sizeof(ambassador));
+	dw_psn_wipe(payload, sizeof(payload));
+	dw_psn_wipe(resp_buf, sizeof(resp_buf));
+	dw_psn_wipe(&crypt, sizeof(crypt));
 	return e;
 }
 
@@ -533,11 +527,11 @@ dw_err dw_regist_psn_run(dw_rudp *r, dw_target target, const char *local_ip,
 	if (info)
 		info->total_ms = (uint32_t)(dw_time_ms() - t0);
 out:
-	secure_zero(ambassador, sizeof(ambassador));
-	secure_zero(req, sizeof(req));
-	secure_zero(payload, sizeof(payload));
-	secure_zero(resp, sizeof(resp));
-	secure_zero(&crypt, sizeof(crypt));
+	dw_psn_wipe(ambassador, sizeof(ambassador));
+	dw_psn_wipe(req, sizeof(req));
+	dw_psn_wipe(payload, sizeof(payload));
+	dw_psn_wipe(resp, sizeof(resp));
+	dw_psn_wipe(&crypt, sizeof(crypt));
 	return e;
 }
 
@@ -559,6 +553,7 @@ int dw_registration_to_text(const dw_registration *r, char *buf, size_t cap)
 	                 "key_type=%" PRIu32 "\n",
 	                 (int)r->target, r->host_addr, r->nickname, mac, r->regist_key_hex, rp_key,
 	                 r->key_type);
+	dw_psn_wipe(rp_key, sizeof(rp_key));
 	if (n < 0 || (size_t)n >= cap)
 		return -1;
 	return n;
@@ -569,13 +564,13 @@ dw_err dw_registration_from_text(const char *text, size_t len, dw_registration *
 	memset(out, 0, sizeof(*out));
 	bool have_rk = false, have_key = false, have_target = false;
 	const char *p = text, *end = text + len;
+	char key[32], val[128]; /* ci passano anche le chiavi: si azzerano in fondo */
 	while (p < end) {
 		const char *le = memchr(p, '\n', (size_t)(end - p));
 		if (!le)
 			le = end;
 		const char *eq = memchr(p, '=', (size_t)(le - p));
 		if (*p != '#' && eq) {
-			char key[32], val[128];
 			size_t kl = (size_t)(eq - p), vl = (size_t)(le - eq - 1);
 			while (vl > 0 && (eq[vl] == '\r' || eq[vl] == ' '))
 				vl--;
@@ -607,6 +602,7 @@ dw_err dw_registration_from_text(const char *text, size_t len, dw_registration *
 		}
 		p = le < end ? le + 1 : end;
 	}
+	dw_psn_wipe(val, sizeof(val));
 	if (!have_rk || !have_key || !have_target || !dw_target_is_supported(out->target))
 		return DW_ERR_PARSE;
 	return DW_OK;

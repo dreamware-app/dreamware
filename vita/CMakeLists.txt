@@ -90,6 +90,7 @@ add_library(dwvita STATIC
   common/tls_vita.c
   common/psn_vita.c
   common/file_sicuro.c
+  common/segreti.c
   common/ota_stato_vita.c
   common/ota_condizioni.c
   common/ota_installa_vita.c)
@@ -246,10 +247,11 @@ if(DW_SVILUPPO)
 endif()
 
 # client/ota_installa.c e client/ota_rete.c: aggiornamenti OTA veri (installazione, tappa 4; ricerca e scaricamento,
-# tappa 6); client/avvio_auto.c: la riga del plugin d'avvio in config.txt. Anche nella build pubblica; gli altri sorgenti
-# (prove e strumenti) solo nella build di sviluppo, più sotto
-add_executable(dwclient client/main.c client/ota_installa.c client/ota_rete.c client/avvio_auto.c)
-target_link_libraries(dwclient PRIVATE dwvita taihen_stub)
+# tappa 6); client/avvio_auto.c: la riga del plugin d'avvio in config.txt; client/installa_update.c: Dreamware Update
+# installata da Dreamware, se manca (ScePromoterUtil). Anche nella build pubblica; gli altri sorgenti (prove e strumenti) solo
+# nella build di sviluppo, più sotto
+add_executable(dwclient client/main.c client/ota_installa.c client/ota_rete.c client/avvio_auto.c client/installa_update.c)
+target_link_libraries(dwclient PRIVATE dwvita taihen_stub ScePromoterUtil_stub)
 target_include_directories(dwclient PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../plugins/dwps)
 # segni degli aggiornamenti OTA in comune con dwboot e con Dreamware Aggiornamento (dwboot_ota.h)
 target_include_directories(dwclient PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../plugins/dwboot)
@@ -295,8 +297,9 @@ endif()
 # Per l'utente si chiama "Dreamware Update" in tutte le lingue: NAME qui sotto (la bolla) e AGM_NOME in
 # aggiorna/menu_logica.h (lo schermo). Nel codice e nei registri resta il nome di prima.
 # (vita/aggiorna: installazione e ritorno indietro veri, installa.c; menu di emergenza, aperta dalla bolla senza
-# richieste: menu.c, logica in menu_logica.h provata anche sul PC). La prima installazione si fa a mano
-# con VitaShell (docs/DA_FARE.md); gli aggiornamenti con scripts/deploy-vita.ps1 -TitleId DRMW00002.
+# richieste: menu.c, logica in menu_logica.h provata anche sul PC). La prima installazione la fa Dreamware con la copia che ha
+# nel suo VPK (client/installa_update.h), o si fa a mano con VitaShell; gli aggiornamenti con
+# scripts/deploy-vita.ps1 -TitleId DRMW00002.
 set(AGG_TITLEID "DRMW00002")
 
 add_executable(dwaggiorna aggiorna/main.c aggiorna/schermo.c aggiorna/menu.c aggiorna/installa.c aggiorna/lingua.c

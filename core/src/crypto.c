@@ -4,9 +4,13 @@
 
 #include <mbedtls/aes.h>
 #include <mbedtls/ecp.h>
+#include <mbedtls/gcm.h>
+#include <mbedtls/hkdf.h>
 #include <mbedtls/md.h>
 #include <mbedtls/pk.h>
+#include <mbedtls/platform_util.h>
 #include <mbedtls/sha256.h>
+#include <stdlib.h>
 #include <string.h>
 
 #if defined(_WIN32)
@@ -238,4 +242,68 @@ dw_err dw_aes128_cfb_decrypt(const uint8_t key[16], const uint8_t iv[16], const 
                              uint8_t *out, size_t len)
 {
 	return aes_cfb(MBEDTLS_AES_DECRYPT, key, iv, in, out, len);
+}
+
+/* ------------------------------------------------------------ file sigillati */
+
+dw_err dw_hkdf_sha256(const void *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len, const void *info,
+                      size_t info_len, uint8_t *out, size_t out_len)
+{
+	const mbedtls_md_info_t *md = mbedtls_md_info_from_type(MBEDTLS_MD_SHA256);
+	if (!md || !ikm || !ikm_len || !out || !out_len)
+		return DW_ERR_INVALID;
+	/* Mbed TLS azzera da sé la chiave intermedia sulla pila */
+	return mbedtls_hkdf(md, (const unsigned char *)salt, salt_len, ikm, ikm_len, (const unsigned char *)info, info_len, out,
+	                    out_len) == 0
+	           ? DW_OK
+	           : DW_ERR_CRYPTO;
+}
+
+/* Il contesto (tabelle ricavate dalla chiave) sta nello heap, mai sulla pila: la pila finisce intera nel file che la
+ * PSVITA salva dopo un blocco. mbedtls_gcm_free lo azzera. */
+static mbedtls_gcm_context *gcm_nuovo(const uint8_t key[32])
+{
+	mbedtls_gcm_context *g = (mbedtls_gcm_context *)malloc(sizeof(*g));
+	if (!g)
+		return NULL;
+	mbedtls_gcm_init(g);
+	if (mbedtls_gcm_setkey(g, MBEDTLS_CIPHER_ID_AES, key, 256) == 0)
+		return g;
+	mbedtls_gcm_free(g);
+	free(g);
+	return NULL;
+}
+
+dw_err dw_aes256_gcm_seal(const uint8_t key[32], const uint8_t nonce[DW_GCM_NONCE_SIZE], const void *aad, size_t aad_len,
+                          const uint8_t *in, uint8_t *out, size_t len, uint8_t tag[DW_GCM_TAG_SIZE])
+{
+	if (!key || !nonce || !tag || (len && (!in || !out)))
+		return DW_ERR_INVALID;
+	mbedtls_gcm_context *g = gcm_nuovo(key);
+	if (!g)
+		return DW_ERR_CRYPTO;
+	int r = mbedtls_gcm_crypt_and_tag(g, MBEDTLS_GCM_ENCRYPT, len, nonce, DW_GCM_NONCE_SIZE, (const unsigned char *)aad,
+	                                  aad_len, in, out, DW_GCM_TAG_SIZE, tag);
+	mbedtls_gcm_free(g);
+	free(g);
+	return r == 0 ? DW_OK : DW_ERR_CRYPTO;
+}
+
+dw_err dw_aes256_gcm_open(const uint8_t key[32], const uint8_t nonce[DW_GCM_NONCE_SIZE], const void *aad, size_t aad_len,
+                          const uint8_t *in, uint8_t *out, size_t len, const uint8_t tag[DW_GCM_TAG_SIZE])
+{
+	if (!key || !nonce || !tag || (len && (!in || !out)))
+		return DW_ERR_INVALID;
+	mbedtls_gcm_context *g = gcm_nuovo(key);
+	if (!g) {
+		if (len)
+			mbedtls_platform_zeroize(out, len);
+		return DW_ERR_BUFFER; /* memoria finita: del contenuto non si sa niente */
+	}
+	int r = mbedtls_gcm_auth_decrypt(g, len, nonce, DW_GCM_NONCE_SIZE, (const unsigned char *)aad, aad_len, tag, DW_GCM_TAG_SIZE, in, out);
+	mbedtls_gcm_free(g);
+	free(g);
+	if (r != 0 && len)
+		mbedtls_platform_zeroize(out, len);
+	return r == 0 ? DW_OK : r == MBEDTLS_ERR_GCM_AUTH_FAILED ? DW_ERR_CRYPTO : DW_ERR_BUFFER;
 }

@@ -69,6 +69,23 @@ dw_err dw_aes128_cfb_encrypt(const uint8_t key[16], const uint8_t iv[16], const 
 dw_err dw_aes128_cfb_decrypt(const uint8_t key[16], const uint8_t iv[16], const uint8_t *in,
                              uint8_t *out, size_t len);
 
+/* --- File sigillati (dw/sigillo.h) --- */
+
+/* HKDF-SHA256 (RFC 5869), tutto in un colpo: out_len byte (al massimo 255*32) da ikm, con un sale e un nome d'uso. */
+dw_err dw_hkdf_sha256(const void *salt, size_t salt_len, const uint8_t *ikm, size_t ikm_len, const void *info,
+                      size_t info_len, uint8_t *out, size_t out_len);
+
+#define DW_GCM_NONCE_SIZE 12
+#define DW_GCM_TAG_SIZE 16
+
+/* AES-256-GCM, nonce di 12 byte e controllo di 16. Il nonce non si ripete mai con la stessa chiave. aad = byte in
+ * chiaro coperti dal controllo. in e out possono coincidere.
+ * open: DW_ERR_CRYPTO se il controllo non torna, e allora out è tutto a zero: mai byte non verificati a chi chiama. */
+dw_err dw_aes256_gcm_seal(const uint8_t key[32], const uint8_t nonce[DW_GCM_NONCE_SIZE], const void *aad, size_t aad_len,
+                          const uint8_t *in, uint8_t *out, size_t len, uint8_t tag[DW_GCM_TAG_SIZE]);
+dw_err dw_aes256_gcm_open(const uint8_t key[32], const uint8_t nonce[DW_GCM_NONCE_SIZE], const void *aad, size_t aad_len,
+                          const uint8_t *in, uint8_t *out, size_t len, const uint8_t tag[DW_GCM_TAG_SIZE]);
+
 #ifdef __cplusplus
 }
 #endif

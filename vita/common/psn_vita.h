@@ -1,16 +1,12 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later
- * Dreamware — account PSN sulla Vita (tappa 3 del gioco fuori casa): token conservati in
- * DWP_TOKEN_FILE, accesso con il codice scritto dall'utente e rinnovo a ogni accensione,
+ * Dreamware — account PSN sulla Vita (tappa 3 del gioco fuori casa): token conservati con segreti.h
+ * (sgr_avvio e sgr_modo prima di dwp_init), accesso con il codice scritto dall'utente e rinnovo a ogni accensione,
  * tutti e due in un thread (l'interfaccia resta viva), callback dei token per la sequenza
  * PSN del core (dw/psn_connect.h). La logica vera (scambio, rinnovo, esiti) è nel core
  * (dw/psn_auth.h), uguale a dwcli: qui solo file, thread e blocco.
  *
  * Un solo rinnovo alla volta (blocco interno): lo stesso refresh token presentato due
- * volte può essere annullato da Sony. I token nuovi si salvano subito (file temporaneo,
- * sync, rinomina; alla lettura il temporaneo vale se manca il file vero).
- *
- * Versione di sviluppo: il file è in chiaro, come i .dwreg (sigillarlo con la chiave
- * della Vita è un lavoro della versione per tutti, docs/DA_FARE.md).
+ * volte può essere annullato da Sony. I token nuovi si salvano subito.
  * SICUREZZA: mai token, codici, duid o ID account nel registro.
  */
 #ifndef DW_VITA_PSN_VITA_H
@@ -18,20 +14,23 @@
 
 #include "dw/psn.h"
 #include "dw/psn_auth.h"
+#include "segreti.h"
 
 #include <stdbool.h>
-
-#define DWP_TOKEN_FILE "ux0:data/dreamware/psn-token.dat"
 
 typedef enum {
 	DWP_NONE = 0, /* nessun accesso */
 	DWP_LINKED,   /* accesso fatto: si gioca anche fuori casa */
 	DWP_REJECTED, /* Sony ha rifiutato il rinnovo: accesso da rifare */
+	DWP_CHIUSO,   /* l'accesso salvato c'è ma non si apre: dwp_perche dice perché */
 } dwp_state;
 
 /* All'avvio, prima di tutto il resto (legge solo lo stato del file, niente rete). */
 void dwp_init(void);
 dwp_state dwp_get_state(void);
+sgr_esito dwp_perche(void); /* con DWP_CHIUSO */
+/* Rilegge lo stato dal file: dopo sgr_togli_se, o se prima la scheda non rispondeva. */
+void dwp_rileggi(void);
 
 /* Rinnovo dell'accesso (forzato) in un thread: a ogni accensione, quando c'è il Wi-Fi.
  * false se non c'è un accesso o se un rinnovo è già in corso. */
@@ -72,7 +71,7 @@ bool dwp_login_take(dwp_login_result *r);
  * dwp_refresh_busy() == false. */
 dw_err dwp_tokens(void *user, dw_psn_tokens *t, bool force);
 
-/* Scollega: cancella il file dei token (l'ID account per il gioco in casa resta). */
-void dwp_unlink(void);
+/* Scollega: cancella l'accesso salvato (l'ID account per il gioco in casa resta). false = non si è tolto, e lo stato resta com'era. */
+bool dwp_unlink(void);
 
 #endif

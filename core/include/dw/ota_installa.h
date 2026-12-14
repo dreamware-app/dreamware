@@ -200,6 +200,13 @@ bool dw_oi_riavvio_dopo_ritorno(const dw_oi_giornale *g);
 /* In PROVA e in OK: c'è un plugin nuovo che non ha ancora finito bene una partita (partita_ok=0)? Finché è vero il
  * client conta le partite (dw_oi_client_conti) e all'avvio può chiedere il ritorno con causa=plugin. */
 bool dw_oi_plugin_da_provare(const dw_oi_giornale *g);
+/* I dati si possono già scrivere nel formato di questa versione (formato = DW_FORMATO_DATI)? letto: 1 = g è il giornale, 0 =
+ * non c'è, -1 = non si legge. No finché la versione di prima può tornare da sola e usa un formato più basso: non
+ * ritroverebbe i dati (docs/FIRMA.md, 6.1). */
+bool dw_oi_dati_nuovi(int letto, const dw_oi_giornale *g, uint32_t formato);
+/* Tornando a mano alla versione di prima, i dati salvati non si aprono più? Sì se usa un formato più basso e quelli di adesso sono
+ * già nel formato nuovo: va detto prima di chiedere conferma, nelle due app. */
+bool dw_oi_ritorno_perde(const dw_oi_giornale *g);
 /* R12, in PROVA: prima di confermare (dw_oi_client_conferma) e prima di rimettere avvii a 0 il client deve aver visto
  * partire i plugin nuovi? Falso senza plugin fra le voci e quando indietro non si torna più da soli (partita_ok=1,
  * fermo=1, riprese finite): allora la versione si tiene. "Visto" lo decide il client (T5 5.3), tutti e due se ci sono

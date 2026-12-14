@@ -519,6 +519,8 @@ void agi_per_menu(agi_stato_menu *s)
 	s->interrotto = letto == 1 && dw_oi_interrotto(&g_giornale);
 	s->precedente = (letto == 1 || elenco) && dw_oi_precedente(fs, dw_oi_cartelle_psvita(), &g_giornale, elenco, s->versione,
 	                                                           sizeof(s->versione));
+	s->perde = s->precedente && (letto == 1 ? dw_oi_ritorno_perde(&g_giornale)
+	                                        : g_giornale.da.formato_dati < g_giornale.a.formato_dati); /* nel dubbio si avvisa */
 	char riga[320];
 	giornale_riga(riga, sizeof(riga), letto, elenco, &g_giornale);
 	dwi_log("menu di emergenza: %s; continua %s, versione precedente %s", riga, s->interrotto ? "sì" : "no",

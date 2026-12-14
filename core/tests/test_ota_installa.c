@@ -2889,6 +2889,29 @@ static void decidi_plugin(void)
 	CHECK(!dw_oi_plugin_da_provare(NULL) && !dw_oi_plugin_da_vedere(NULL));
 }
 
+/* Quando si possono scrivere i dati nel formato nuovo: mai finché la versione di prima, con un formato più basso, può tornare da
+ * sola; sempre se il formato di prima è lo stesso o se non c'è un aggiornamento di mezzo. */
+static void dati_nuovi(void)
+{
+	CHECK(dw_oi_dati_nuovi(0, NULL, 2) && !dw_oi_dati_nuovi(-1, NULL, 2) && !dw_oi_dati_nuovi(-1, NULL, 1));
+	for (int f = 0; f < DW_OI_FASI; f++)
+		for (int plugin = 0; plugin < 2; plugin++)
+			for (int ok = 0; ok < 2; ok++) {
+				giornale_plugin(&GA, (dw_oi_fase)f, false, plugin != 0);
+				GA.partita_ok = ok != 0;
+				GA.da.formato_dati = 1;
+				CHECK(dw_oi_dati_nuovi(1, &GA, 2) == (f == DW_OI_OK && (!plugin || ok)));
+				CHECK(dw_oi_dati_nuovi(1, &GA, 1));
+				GA.a.formato_dati = 2; /* si avvisa solo se tornando i dati sono già cifrati */
+				CHECK(dw_oi_ritorno_perde(&GA) == (f == DW_OI_OK && (!plugin || ok)));
+				GA.a.formato_dati = 1;
+				CHECK(!dw_oi_ritorno_perde(&GA));
+				GA.da.formato_dati = GA.a.formato_dati = 2;
+				CHECK(!dw_oi_ritorno_perde(&GA));
+				CHECK(dw_oi_dati_nuovi(1, &GA, 2) && !dw_oi_dati_nuovi(1, &GA, 3) == !(f == DW_OI_OK && (!plugin || ok)));
+			}
+}
+
 /* Registro di dwboot "di questa accensione" (piano_tappa5.md, 5.3). */
 static void registro_di_adesso(void)
 {
@@ -3034,6 +3057,7 @@ TEST(test_oi_decidi_avvio)
 	}
 	decidi_plugin();
 	registro_di_adesso();
+	dati_nuovi();
 }
 
 TEST(test_oi_decidi_aggiorna)

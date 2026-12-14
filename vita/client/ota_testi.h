@@ -11,7 +11,8 @@
  *  - ott_delicata: i paragrafi dell'avviso delicato;
  *  - ott_licenza: quelli di Dreamware > Licenza. Non è un testo degli aggiornamenti, ma qui c'è già tutto quello che gli
  *    serve: la finestra alta, il posto per l'inglese e i test;
- *  - ott_apertura: le finestre di Dreamware > Apertura automatica (avvio_auto.h), qui per lo stesso motivo.
+ *  - ott_apertura: le finestre di Dreamware > Apertura automatica (avvio_auto.h), qui per lo stesso motivo;
+ *  - ott_update: quella di Dreamware Update che non si è installata da sola (installa_update.h).
  */
 #ifndef DW_VITA_CLIENT_OTA_TESTI_H
 #define DW_VITA_CLIENT_OTA_TESTI_H
@@ -19,6 +20,7 @@
 #include "avvio_auto.h" /* avv_esito */
 #include "dw/ota_vista.h"
 #include "dwboot_blocco.h" /* dw_blocco */
+#include "installa_update.h" /* iup_esito */
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -117,6 +119,7 @@ enum {
 	OTT_T_ASPETTA,
 	OTT_T_TORNARE,           /* %s */
 	OTT_T_TORNARE_1,         /* come AGM_T_TORNARE_RIGA di vita/aggiorna/menu_logica.h */
+	OTT_T_TORNARE_1_PERDE,   /* quella versione non legge i dati cifrati; come AGM_T_TORNARE_PERDE */
 	OTT_T_TORNARE_2,
 	OTT_T_TORNARE_2_RIAVVIO, /* fra i file c'è un plugin */
 	OTT_T_RIPRISTINA,
@@ -261,6 +264,13 @@ enum {
 	OTT_T_BL_RIPROVA_X,
 	OTT_T_BL_FATTO,          /* titolo */
 
+	/* Dreamware Update installata da Dreamware (installa_update.h): l'attesa alla prima apertura, e la finestra se non riesce */
+	OTT_T_UP_PREPARO,        /* titolo; sotto OTT_T_NON_SPEGNERE */
+	OTT_T_UP_NO,             /* titolo */
+	OTT_T_UP_SERVE,
+	OTT_T_UP_PIENA,
+	OTT_T_UP_A_MANO,
+
 	/* avviso "Aggiornamento delicato" (6.3); inglese già deciso insieme all'italiano (tappa 5, sezione 10) */
 	OTT_T_DEL_TITOLO,
 	OTT_T_DEL_DWPS,          /* la prima riga, secondo i file */
@@ -368,6 +378,7 @@ static const char *const OTT_TESTI[OTT_T_N][OTT_LINGUE] = {
 	[OTT_T_ASPETTA] = {"Ancora qualche secondo..."},
 	[OTT_T_TORNARE] = {"Tornare alla versione %s?"},
 	[OTT_T_TORNARE_1] = {"I tuoi dati e le PS5 registrate restano."},
+	[OTT_T_TORNARE_1_PERDE] = {"Dovrai registrare di nuovo le PS5 e rifare l'accesso PSN."},
 	[OTT_T_TORNARE_2] = {"Dreamware si chiude e si riapre da solo."},
 	[OTT_T_TORNARE_2_RIAVVIO] = {"Dreamware si chiude e la PSVITA si riavvia da sola."},
 	[OTT_T_RIPRISTINA] = {"Ripristina"},
@@ -508,6 +519,13 @@ static const char *const OTT_TESTI[OTT_T_N][OTT_LINGUE] = {
 	[OTT_T_BL_RIPROVA_2] = {"Se succede ancora, lo lascio di nuovo."},
 	[OTT_T_BL_RIPROVA_X] = {"Riprova"},
 	[OTT_T_BL_FATTO] = {"Vale dal prossimo riavvio"},
+
+	[OTT_T_UP_PREPARO] = {"Preparo Dreamware...", "Getting Dreamware ready..."},
+	[OTT_T_UP_NO] = {"Dreamware Update non installata", "Dreamware Update not installed"},
+	[OTT_T_UP_SERVE] = {"Serve solo per gli aggiornamenti: puoi giocare lo stesso.", "It's only needed for updates: you can play anyway."},
+	[OTT_T_UP_PIENA] = {"Scheda di memoria piena: libera spazio e riapri Dreamware.", "Memory card full: free up space and reopen Dreamware."},
+	[OTT_T_UP_A_MANO] = {"Installa dreamware-update.vpk con VitaShell (guida nel README).",
+	                     "Install dreamware-update.vpk with VitaShell (see the README)."},
 
 	[OTT_T_DEL_TITOLO] = {"Aggiornamento delicato", "Sensitive update"},
 	[OTT_T_DEL_DWPS] = {"Questo aggiornamento cambia anche il tasto PS di Dreamware.",
@@ -787,12 +805,12 @@ static inline void ott_novita(ott_finestra *f, int lingua, const char *nuova, co
 	ott_componi(f->o, sizeof(f->o), lingua, OTT_T_PIU_TARDI, NULL, NULL, 0, 0);
 }
 
-/* S7, ritorno indietro; riavvio = fra i file c'è un plugin (dw_oi_riavvio_dopo_ritorno). */
-static inline void ott_ritorno(ott_finestra *f, int lingua, const char *precedente, bool riavvio)
+/* S7, ritorno indietro; riavvio = fra i file c'è un plugin (dw_oi_riavvio_dopo_ritorno); perde = dw_oi_ritorno_perde. */
+static inline void ott_ritorno(ott_finestra *f, int lingua, const char *precedente, bool riavvio, bool perde)
 {
 	memset(f, 0, sizeof(*f));
 	ott_componi(f->titolo, sizeof(f->titolo), lingua, OTT_T_TORNARE, precedente, NULL, 0, 0);
-	ott_componi(f->riga1, sizeof(f->riga1), lingua, OTT_T_TORNARE_1, NULL, NULL, 0, 0);
+	ott_componi(f->riga1, sizeof(f->riga1), lingua, perde ? OTT_T_TORNARE_1_PERDE : OTT_T_TORNARE_1, NULL, NULL, 0, 0);
 	ott_componi(f->riga2, sizeof(f->riga2), lingua, riavvio ? OTT_T_TORNARE_2_RIAVVIO : OTT_T_TORNARE_2, NULL, NULL, 0, 0);
 	ott_componi(f->x, sizeof(f->x), lingua, OTT_T_RIPRISTINA, NULL, NULL, 0, 0);
 	ott_componi(f->o, sizeof(f->o), lingua, OTT_T_ANNULLA, NULL, NULL, 0, 0);
@@ -996,6 +1014,18 @@ static inline void ott_blocco(ott_finestra *f, int lingua, ott_blocco_quale q)
 	ott_componi(f->riga2, sizeof(f->riga2), lingua, T[q][2], NULL, NULL, 0, 0);
 	ott_componi(f->x, sizeof(f->x), lingua, T[q][3], NULL, NULL, 0, 0);
 	ott_componi(f->o, sizeof(f->o), lingua, T[q][4], NULL, NULL, 0, 0);
+}
+
+/* ------------------------------------------------------------ Dreamware Update installata da Dreamware */
+
+/* Solo con iup_da_dire(e) */
+static inline void ott_update(ott_finestra *f, int lingua, iup_esito e)
+{
+	memset(f, 0, sizeof(*f));
+	ott_componi(f->titolo, sizeof(f->titolo), lingua, OTT_T_UP_NO, NULL, NULL, 0, 0);
+	ott_componi(f->riga1, sizeof(f->riga1), lingua, OTT_T_UP_SERVE, NULL, NULL, 0, 0);
+	ott_componi(f->riga2, sizeof(f->riga2), lingua, e == IUP_PIENA ? OTT_T_UP_PIENA : OTT_T_UP_A_MANO, NULL, NULL, 0, 0);
+	ott_componi(f->x, sizeof(f->x), lingua, OTT_T_HO_CAPITO, NULL, NULL, 0, 0);
 }
 
 #endif /* DW_VITA_CLIENT_OTA_TESTI_H */

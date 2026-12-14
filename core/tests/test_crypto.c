@@ -151,3 +151,51 @@ TEST(test_rpcrypt_roundtrip)
 	CHECK(dw_rpcrypt_decrypt(&c, 6, enc, dec, sizeof(msg)) == DW_OK); /* contatore sbagliato */
 	CHECK(memcmp(dec, msg, sizeof(msg)) != 0);
 }
+
+static size_t hx(const char *t, uint8_t *out, size_t cap)
+{
+	int n = dw_hex_decode(t, strlen(t), out, cap);
+	return n < 0 ? 0 : (size_t)n;
+}
+
+TEST(test_hkdf_sha256)
+{
+	/* RFC 5869, caso 1 */
+	uint8_t ikm[22], sale[13], info[10], atteso[42], okm[42];
+	memset(ikm, 0x0b, sizeof(ikm));
+	CHECK(hx("000102030405060708090a0b0c", sale, sizeof(sale)) == 13);
+	CHECK(hx("f0f1f2f3f4f5f6f7f8f9", info, sizeof(info)) == 10);
+	CHECK(hx("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", atteso, sizeof(atteso)) == 42);
+	CHECK(dw_hkdf_sha256(sale, 13, ikm, 22, info, 10, okm, 42) == DW_OK && memcmp(okm, atteso, 42) == 0);
+	CHECK(dw_hkdf_sha256(sale, 13, ikm, 0, info, 10, okm, 42) == DW_ERR_INVALID);
+	CHECK(dw_hkdf_sha256(sale, 13, ikm, 22, info, 10, okm, 0) == DW_ERR_INVALID);
+}
+
+TEST(test_aes256_gcm)
+{
+	/* McGrew e Viega, "The Galois/Counter Mode of Operation", caso 16 (AES-256, aad, testo non multiplo di 16) */
+	uint8_t k[32], iv[12], aad[20], pt[60], ct[60], tag[16], b[60], t[16];
+	CHECK(hx("feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308", k, sizeof(k)) == 32);
+	CHECK(hx("cafebabefacedbaddecaf888", iv, sizeof(iv)) == 12);
+	CHECK(hx("feedfacedeadbeeffeedfacedeadbeefabaddad2", aad, sizeof(aad)) == 20);
+	CHECK(hx("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+	         pt, sizeof(pt)) == 60);
+	CHECK(hx("522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f662",
+	         ct, sizeof(ct)) == 60);
+	CHECK(hx("76fc6ece0f4e1768cddf8853bb2d551b", tag, sizeof(tag)) == 16);
+	CHECK(dw_aes256_gcm_seal(k, iv, aad, 20, pt, b, 60, t) == DW_OK);
+	CHECK(memcmp(b, ct, 60) == 0 && memcmp(t, tag, 16) == 0);
+	CHECK(dw_aes256_gcm_open(k, iv, aad, 20, b, b, 60, t) == DW_OK && memcmp(b, pt, 60) == 0); /* sul posto */
+	/* controllo, testo o aad diversi: niente esce, neanche un byte */
+	static const uint8_t zeri[60];
+	t[15] ^= 1;
+	memset(b, 0xAA, sizeof(b));
+	CHECK(dw_aes256_gcm_open(k, iv, aad, 20, ct, b, 60, t) == DW_ERR_CRYPTO && memcmp(b, zeri, 60) == 0);
+	aad[0] ^= 1;
+	memset(b, 0xAA, sizeof(b));
+	CHECK(dw_aes256_gcm_open(k, iv, aad, 20, ct, b, 60, tag) == DW_ERR_CRYPTO && memcmp(b, zeri, 60) == 0);
+	aad[0] ^= 1;
+	CHECK(dw_aes256_gcm_seal(k, iv, aad, 20, NULL, NULL, 0, t) == DW_OK); /* testo vuoto: solo il controllo */
+	CHECK(dw_aes256_gcm_open(k, iv, aad, 20, NULL, NULL, 0, t) == DW_OK);
+	CHECK(dw_aes256_gcm_seal(NULL, iv, aad, 20, pt, b, 60, t) == DW_ERR_INVALID);
+}

@@ -9,20 +9,18 @@
 #include "dw/thread.h"
 #include "tls_vita.h"
 
-#include <psp2/io/fcntl.h>
-#include <psp2/io/stat.h>
 #include <psp2/kernel/threadmgr.h>
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define TOKEN_TMP DWP_TOKEN_FILE ".tmp"
 #define TEXT_CAP (2 * DW_PSN_TOKEN_MAX + 4096)
 
 static SceKernelLwMutexWork g_mtx;
 static bool g_init;
 static volatile int g_state = DWP_NONE;
+static volatile int g_perche = SGR_OK; /* con DWP_CHIUSO */
 
 static dw_thread *g_refresh_th;
 static volatile int g_refresh_running;
@@ -44,80 +42,47 @@ static void unlock(void) { sceKernelUnlockLwMutex(&g_mtx, 1); }
 
 /* ------------------------------------------------------------ file */
 
-static dw_err load_path(const char *path, dw_psn_tokens *t)
-{
-	char *buf = (char *)malloc(TEXT_CAP);
-	if (!buf)
-		return DW_ERR_BUFFER;
-	dw_err e = DW_ERR_INVALID; /* file assente */
-	SceUID fd = sceIoOpen(path, SCE_O_RDONLY, 0);
-	if (fd >= 0) {
-		int n = sceIoRead(fd, buf, TEXT_CAP - 1);
-		sceIoClose(fd);
-		if (n > 0 && n < TEXT_CAP - 1) {
-			buf[n] = '\0';
-			e = dw_psn_tokens_from_text(buf, (size_t)n, t);
-		} else {
-			e = DW_ERR_PARSE;
-		}
-	}
-	dw_psn_wipe(buf, TEXT_CAP);
-	free(buf);
-	return e;
-}
-
-/* il file vero, oppure il temporaneo se il vero manca (salvataggio interrotto prima della
- * rinomina) */
+/* DW_OK, DW_ERR_INVALID se non c'è niente, DW_ERR_CRYPTO se c'è ma non si apre (g_perche) */
 static dw_err tokens_load(dw_psn_tokens *t)
 {
 	memset(t, 0, sizeof(*t));
-	dw_err e = load_path(DWP_TOKEN_FILE, t);
-	if (e == DW_ERR_INVALID) {
-		memset(t, 0, sizeof(*t));
-		e = load_path(TOKEN_TMP, t);
-		if (e == DW_OK)
-			DW_LOGW("psn: token letti dal file temporaneo (salvataggio precedente interrotto)");
-	}
+	char *text = (char *)malloc(SGR_TESTO_MAX);
+	if (!text)
+		return DW_ERR_BUFFER;
+	size_t n = 0;
+	const sgr_esito s = sgr_leggi(DW_SIG_TOKEN, NULL, text, SGR_TESTO_MAX, &n);
+	dw_err e = s == SGR_OK ? dw_psn_tokens_from_text(text, n, t) : s == SGR_MANCA ? DW_ERR_INVALID : DW_ERR_CRYPTO;
+	dw_flag_set(&g_perche, e == DW_ERR_CRYPTO ? (int)s : SGR_OK);
+	dw_psn_wipe(text, SGR_TESTO_MAX);
+	free(text);
 	if (e != DW_OK)
 		dw_psn_wipe(t, sizeof(*t));
 	return e;
 }
 
-/* temporaneo scritto e sincronizzato, poi al posto del vero */
-static bool tokens_save(const dw_psn_tokens *t)
+/* nuovo: accesso appena fatto con il telefono, non un rinnovo (sgr_salva). Se non riesce si riprova una volta: la scheda può non
+ * rispondere per un attimo, e l'accesso di prima può non valere più. */
+static bool tokens_save(const dw_psn_tokens *t, bool nuovo)
 {
+	_Static_assert(TEXT_CAP <= SGR_TESTO_MAX, "testo dell'accesso PSN");
 	char *text = (char *)malloc(TEXT_CAP);
 	if (!text)
 		return false;
-	bool ok = false;
-	int n = dw_psn_tokens_to_text(t, text, TEXT_CAP);
-	if (n > 0) {
-		sceIoMkdir("ux0:data/dreamware", 0777);
-		SceUID fd = sceIoOpen(TOKEN_TMP, SCE_O_WRONLY | SCE_O_CREAT | SCE_O_TRUNC, 0666);
-		if (fd >= 0) {
-			ok = sceIoWrite(fd, text, (SceSize)n) == n;
-			sceIoSyncByFd(fd, 0);
-			sceIoClose(fd);
-		}
-		if (ok) {
-			sceIoRemove(DWP_TOKEN_FILE);
-			ok = sceIoRename(TOKEN_TMP, DWP_TOKEN_FILE) >= 0;
-			/* se la rinomina non riesce il temporaneo resta: tokens_load lo usa */
-		} else {
-			sceIoRemove(TOKEN_TMP);
-		}
+	const int n = dw_psn_tokens_to_text(t, text, TEXT_CAP);
+	bool ok = n > 0 && sgr_salva(DW_SIG_TOKEN, NULL, text, (size_t)n, nuovo);
+	if (n > 0 && !ok) {
+		sceKernelDelayThread(300000);
+		ok = sgr_salva(DW_SIG_TOKEN, NULL, text, (size_t)n, nuovo);
 	}
 	dw_psn_wipe(text, TEXT_CAP);
 	free(text);
-	if (!ok)
-		DW_LOGE("psn: token NON salvati in %s (memory card piena?)", DWP_TOKEN_FILE);
 	return ok;
 }
 
 static dwp_state state_of(dw_err load, const dw_psn_tokens *t)
 {
 	if (load != DW_OK)
-		return DWP_NONE;
+		return load == DW_ERR_CRYPTO ? DWP_CHIUSO : DWP_NONE;
 	return t->rejected_time > 0 ? DWP_REJECTED : DWP_LINKED;
 }
 
@@ -134,12 +99,28 @@ void dwp_init(void)
 	g_state = state_of(e, t);
 	DW_LOGI("psn: account %s", g_state == DWP_LINKED     ? "collegato (gioco fuori casa possibile)"
 	                           : g_state == DWP_REJECTED ? "da ricollegare (Sony ha rifiutato il rinnovo)"
+	                           : g_state == DWP_CHIUSO   ? "salvato, ma non si apre"
 	                                                     : "non collegato");
 	dw_psn_wipe(t, sizeof(*t));
 	free(t);
 }
 
 dwp_state dwp_get_state(void) { return (dwp_state)dw_flag_get(&g_state); }
+
+sgr_esito dwp_perche(void) { return (sgr_esito)dw_flag_get(&g_perche); }
+
+void dwp_rileggi(void)
+{
+	dw_psn_tokens *t = (dw_psn_tokens *)calloc(1, sizeof(*t));
+	if (!t)
+		return;
+	lock();
+	dw_err e = tokens_load(t);
+	dw_flag_set(&g_state, state_of(e, t));
+	unlock();
+	dw_psn_wipe(t, sizeof(*t));
+	free(t);
+}
 
 /* ------------------------------------------------------------ token per la partita */
 
@@ -172,7 +153,7 @@ dw_err dwp_tokens(void *user, dw_psn_tokens *t, bool force)
 	dw_psn_tokens_refresh(h, t, tr, now, &rr, &info);
 	bool saved = false;
 	if (rr.status == DW_PSN_AUTH_OK || rr.status == DW_PSN_AUTH_REJECTED)
-		saved = tokens_save(t); /* SUBITO: il refresh token vecchio può non valere più */
+		saved = tokens_save(t, false); /* SUBITO: il refresh token vecchio può non valere più */
 	if (rr.status == DW_PSN_AUTH_REJECTED) {
 		dw_flag_set(&g_state, DWP_REJECTED);
 		dw_flag_set(&g_rejected_notice, 1);
@@ -191,7 +172,7 @@ dw_err dwp_tokens(void *user, dw_psn_tokens *t, bool force)
 			dw_strlcpy(t->account_id, acc, sizeof(t->account_id));
 			lock();
 			/* non si ricrea il file se nel frattempo l'account è stato scollegato */
-			bool s2 = dwp_get_state() == DWP_LINKED && tokens_save(t);
+			bool s2 = dwp_get_state() == DWP_LINKED && tokens_save(t, false);
 			unlock();
 			DW_LOGI("psn: ID account ricavato dopo il rinnovo (%s)", s2 ? "salvato" : "NON salvato");
 		} else {
@@ -350,7 +331,7 @@ static void login_main(void *arg)
 			        tr->error, (long long)tr->error_code);
 		if (r->status == DW_PSN_AUTH_OK) {
 			lock();
-			r->saved = tokens_save(t); /* SUBITO, prima di ogni altra richiesta */
+			r->saved = tokens_save(t, true); /* SUBITO, prima di ogni altra richiesta */
 			if (r->saved)
 				dw_flag_set(&g_state, DWP_LINKED);
 			unlock();
@@ -362,7 +343,7 @@ static void login_main(void *arg)
 				dw_strlcpy(t->account_id, acc, sizeof(t->account_id));
 				if (r->saved) {
 					lock();
-					tokens_save(t);
+					tokens_save(t, false);
 					unlock();
 				}
 			} else {
@@ -425,12 +406,15 @@ bool dwp_login_take(dwp_login_result *r)
 	return true;
 }
 
-void dwp_unlink(void)
+bool dwp_unlink(void)
 {
 	lock();
-	sceIoRemove(DWP_TOKEN_FILE);
-	sceIoRemove(TOKEN_TMP);
-	dw_flag_set(&g_state, DWP_NONE);
+	const bool ok = sgr_togli(DW_SIG_TOKEN, NULL);
+	if (ok)
+		dw_flag_set(&g_state, DWP_NONE);
 	unlock();
+	if (!ok)
+		return false;
 	DW_LOGI("psn: account scollegato (token cancellati)");
+	return true;
 }

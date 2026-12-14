@@ -217,7 +217,8 @@ static void disegna_finestra(ags *s, const vista *v)
 	const agm_finestra *f = &AGM_FINESTRE[v->finestra];
 	char titolo[64];
 	agm_componi(titolo, sizeof(titolo), v->lingua, f->titolo, v->stato.versione, 0, 0);
-	const char *r1 = T(v, f->riga1), *r2 = f->riga2 >= 0 ? T(v, f->riga2) : NULL;
+	const bool perde = f->riga1 == AGM_T_TORNARE_RIGA && v->stato.perde;
+	const char *r1 = T(v, perde ? AGM_T_TORNARE_PERDE : f->riga1), *r2 = f->riga2 >= 0 ? T(v, f->riga2) : NULL;
 	gfx_fill_blend(r, 0, 0, AGM_SCR_W, AGM_FASCIA_Y, C_VELO, C_VELO_A);
 	gfx_fill(r, AGM_FIN_X, AGM_FIN_Y, AGM_FIN_W, AGM_FIN_H, C_BORDO);
 	gfx_fill(r, AGM_FIN_X + BORDO_W, AGM_FIN_Y + BORDO_W, AGM_FIN_W - 2 * BORDO_W, AGM_FIN_H - 2 * BORDO_W, C_RIQUADRO);

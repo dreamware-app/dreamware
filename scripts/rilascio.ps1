@@ -2,7 +2,7 @@
 # Cartella di rilascio degli aggiornamenti OTA (specifica OTA tappa 2, punto 6): estrae i due VPK
 # della build nella cartella di build (fuori dal controllo di versione), in rilascio\dreamware
 # (DRMW00001) e rilascio\aggiorna (DRMW00002), senza sce_sys (il param.sfo non si aggiorna mai via
-# OTA) e, se pubblica, senza otaprova.self. Poi (docs/FIRMA.md):
+# OTA), senza la copia di Dreamware Update (update/) e, se pubblica, senza otaprova.self. Poi (docs/FIRMA.md):
 #   dwcli ota-manifesto --dir <build>\rilascio ...   scrive manifest.txt
 #   openssl dgst -sha256 -sign ... -out manifest.sig manifest.txt
 #   dwcli ota-verifica --dir <build>\rilascio [--pubblica]
@@ -47,6 +47,9 @@ foreach ($a in $app) {
             $nome = $e.FullName -replace '\\', '/'
             if ($nome.EndsWith('/')) { continue }                     # cartella
             if ($nome -like 'sce_sys/*') { continue }                 # mai via OTA
+            # la copia di Dreamware Update dentro dreamware.vpk (vita\client\installa_update.h): serve solo alla prima
+            # installazione, e un manifesto con una cartella nuova la 1.0 lo rifiuta tutto (docs/FIRMA.md, 6.1)
+            if ($a.Nome -eq 'dreamware' -and $nome -like 'update/*') { continue }
             if ($Pubblica -and $nome -eq 'otaprova.self') { continue } # solo sviluppo
             if ($nome.StartsWith('/') -or $nome.Contains(':') -or $nome -match '(^|/)\.\.(/|$)') {
                 throw "nome non ammesso nel VPK $($a.Vpk): $nome"

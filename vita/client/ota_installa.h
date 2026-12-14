@@ -133,6 +133,10 @@ void dwo_dopo_partita(bool buona);
  * si sono visti. */
 void dwo_uscita_pulita(void);
 
+/* I dati segreti si possono già salvare nel formato di questa versione? (dw_oi_dati_nuovi) No finché la versione di prima può
+ * tornare da sola senza saperli leggere. Legge il giornale: all'apertura dopo dwo_avvio, poi solo quando cambia dwo_cambi(). */
+bool dwo_dati_nuovi(void);
+
 /* ---- pagina Aggiornamenti ---- */
 /* Lo stato su disco per dw_ota_scegli (righe 1-12 della sezione 3 di T6), più quello che sa già il client: d si può
  * passare così com'è, con r (può essere NULL) che deve restare in memoria. verifica = true: il pacchetto pronto passa di
@@ -147,8 +151,9 @@ unsigned dwo_cambi(void);
  * aperto non fa niente (R8). */
 void dwo_pacchetto_togli(void);
 /* C'è una versione precedente a cui tornare? Il suo nome, "" se non c'è, e se il ritorno finisce con un riavvio
- * (dw_oi_riavvio_dopo_ritorno): tutti e due i puntatori possono essere NULL. Legge il giornale. */
-bool dwo_precedente(char *versione, size_t cap, bool *riavvio);
+ * (dw_oi_riavvio_dopo_ritorno). perde: quella versione non sa leggere i dati cifrati (dw_oi_ritorno_perde), si registra e si
+ * accede di nuovo. I puntatori possono essere NULL. Legge il giornale. */
+bool dwo_precedente(char *versione, size_t cap, bool *riavvio, bool *perde);
 /* Schermate G, N e I2 (T6 6.2), decise qui rileggendo lo stato. G e N: apre subito la finestra di dwo_ganci.finestra, che
  * dopo "Più tardi" non tornerebbe fino all'avvio dopo; con Apri il passaggio lo fa dwo_passo_menu appena Dreamware è
  * libero, con Togli si butta il giornale adesso. I2: fra 5 s dwo_passo_menu rifà il giro dell'avvio, che chiude il

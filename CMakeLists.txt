@@ -11,15 +11,15 @@ project(dreamware C)
 # DW_DWBOOT_NUMERO in plugins/dwboot/dwboot_ota.h): il client li confronta con quelli installati. Crescono
 # a ogni cambio dei byte (plugins/impronte.txt, scripts/controlla-plugin.ps1).
 # - versione per l'utente, "maggiore.minore" (ognuno da 0 a 99): Crediti, registro, versione.txt
-set(DW_VERSIONE "1.1")
+set(DW_VERSIONE "1.2")
 # - serie: un intero che cresce di 1 a ogni versione pubblicata (gli aggiornamenti confrontano
 #   questo, non il testo della versione). La 1.0 è la serie 10: le prove prima della 1.0 sono arrivate alla 6, e una
 #   PSVITA che ha visto una serie rifiuta quelle più basse. Poi 1.1 = 11, 1.2 = 12 e così via (docs/FIRMA.md, 6.1)
-set(DW_SERIE 11)
+set(DW_SERIE 12)
 # - formato più alto dei dati in ux0:data/dreamware che questa versione sa leggere, oltre a tutti quelli di prima:
 #   cresce solo quando cambia il formato e non scende mai (docs/FIRMA.md, 6.1). Gli aggiornamenti via rete rifiutano solo
 #   un formato più basso di quello installato (dw_ota_formato_ok); il ritorno alla versione di prima è sempre permesso
-set(DW_FORMATO_DATI 1)
+set(DW_FORMATO_DATI 2)
 
 # Build di sviluppo o pubblica (specifica OTA, tappa 2). Spenta di serie: chi si dimentica ottiene la
 # build sicura. Accesa: strumenti di sviluppo e chiave OTA di prova nei binari per la PSVITA (canale

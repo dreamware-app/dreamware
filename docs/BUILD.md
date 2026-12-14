@@ -13,7 +13,7 @@ Code comments, script messages and tool output are in Italian. The scripts are w
 |---|---|---|
 | Git | in the PATH | any recent version |
 | [MSYS2](https://www.msys2.org) | `C:\msys64` | in the UCRT64 shell: `pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-mbedtls` |
-| [Node.js](https://nodejs.org), optional | in the PATH | any recent version. It checks the images of the two bubbles; without it the build only gives a warning |
+| [Node.js](https://nodejs.org), optional | in the PATH | any recent version. It checks the images of the two bubbles and makes the copy of Dreamware Update that travels inside Dreamware's package (`update/`); without it the build only gives a warning, the copy is missing and you install both packages by hand |
 | [VitaSDK](https://vitasdk.org), only for the PSVITA apps | `C:\dev\vitasdk`, or the folder in `VITASDK` | with `vdpm`: `mbedtls opus taihen libvita2d` and what they depend on (FreeType, libpng, libjpeg-turbo, zlib, bzip2) |
 
 The published versions are built with VitaSDK 2026.08.1 (GCC 15.2.0).

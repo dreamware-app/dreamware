@@ -6,6 +6,7 @@
 #include "dwtest.h"
 
 #include "../../vita/client/ota_testi.h"
+#include "../../vita/client/segreti_testi.h"
 #include "dw/common.h"
 #include "menu_logica.h" /* il menu di emergenza: alcune frasi sono le stesse */
 #include "ota_percorsi.h" /* DW_OI_APP_DREAMWARE */
@@ -542,6 +543,32 @@ static void avvisi(void)
 	}
 }
 
+/* vita/client/segreti_testi.h: stesse misure, e ogni esito ha la sua finestra */
+static void finestre_dati(void)
+{
+	ott_finestra f;
+	for (int l = 0; l < OTT_LINGUE; l++) {
+		for (int q = 0; q < SGT_F_N; q++) {
+			const sgt_finestra_testi *t = &SGT_FINESTRE[q][l], *it = &SGT_FINESTRE[q][OTT_IT];
+			sgt_finestra(&f, l, q);
+			finestra_ok(&f, "dati", q);
+			CHECK_STR(f.titolo, t->titolo);
+			CHECK(!t->o == !it->o && !t->triangolo == !it->triangolo);
+			CHECK(!t->triangolo || t->o); /* "Togli i dati" mai sul secondo pulsante */
+		}
+		for (int i = 0; i < SGT_N; i++)
+			CHECK(caratteri(SGT_TESTI[i][l]) > 0 && caratteri(SGT_TESTI[i][l]) <= RIGA_MAX);
+	}
+	CHECK_STR(SGT_FINESTRE[SGT_F_TOGLI][OTT_IT].x, "Togli");
+	for (int e = SGR_OK; e <= SGR_ROVINATO; e++) {
+		const int a = sgt_per_ps5((sgr_esito)e), b = sgt_per_psn((sgr_esito)e);
+		CHECK((a < 0) == (e == SGR_OK || e == SGR_MANCA) && (b < 0) == (a < 0));
+		/* si può togliere solo quello che non si aprirà più (sgr_togli_se) */
+		CHECK(a < 0 || (SGT_FINESTRE[a][OTT_IT].triangolo != NULL) == (e == SGR_ROVINATO || e == SGR_CHIAVE_PERSA));
+		CHECK(b < 0 || (SGT_FINESTRE[b][OTT_IT].triangolo != NULL) == (e == SGR_ROVINATO || e == SGR_CHIAVE_PERSA));
+	}
+}
+
 static void altre_finestre(void)
 {
 	ott_finestra f;
@@ -549,9 +576,11 @@ static void altre_finestre(void)
 	for (int l = 0; l < OTT_LINGUE; l++) {
 		ott_novita(&f, l, LUNGA, LUNGA, (uint64_t)9999 * OTT_MB, false);
 		finestra_ok(&f, "novità", 0);
-		ott_ritorno(&f, l, LUNGA, false);
+		ott_ritorno(&f, l, LUNGA, false, true);
+		finestra_ok(&f, "ritorno", 2);
+		ott_ritorno(&f, l, LUNGA, false, false);
 		finestra_ok(&f, "ritorno", 0);
-		ott_ritorno(&f, l, LUNGA, true);
+		ott_ritorno(&f, l, LUNGA, true, false);
 		finestra_ok(&f, "ritorno", 1);
 		ott_tasto_ps(&f, l);
 		finestra_ok(&f, "tasto PS", 0);
@@ -578,15 +607,19 @@ static void altre_finestre(void)
 	CHECK_STR(f.o, "Più tardi");
 	ott_novita(&f, OTT_IT, "0.3", "0.2", 2306867, true);
 	CHECK_STR(f.x, "Riprendi");
-	ott_ritorno(&f, OTT_IT, "0.1", false);
+	ott_ritorno(&f, OTT_IT, "0.1", false, true);
+	CHECK_STR(f.riga1, "Dovrai registrare di nuovo le PS5 e rifare l'accesso PSN.");
+	ott_ritorno(&f, OTT_IT, "0.1", false, false);
 	CHECK_STR(f.titolo, "Tornare alla versione 0.1?");
+	CHECK_STR(f.riga1, "I tuoi dati e le PS5 registrate restano.");
 	CHECK_STR(f.riga2, "Dreamware si chiude e si riapre da solo.");
 	CHECK_STR(f.x, "Ripristina");
-	ott_ritorno(&f, OTT_IT, "0.1", true);
+	ott_ritorno(&f, OTT_IT, "0.1", true, false);
 	CHECK_STR(f.riga2, "Dreamware si chiude e la PSVITA si riavvia da sola.");
 	/* le stesse parole del menu di emergenza, dove il ritorno si fa davvero */
 	CHECK_STR(ott_testo(OTT_IT, OTT_T_TORNARE), agm_testo(AGM_IT, AGM_T_TORNARE_DOMANDA));
 	CHECK_STR(ott_testo(OTT_IT, OTT_T_TORNARE_1), agm_testo(AGM_IT, AGM_T_TORNARE_RIGA));
+	CHECK_STR(ott_testo(OTT_IT, OTT_T_TORNARE_1_PERDE), agm_testo(AGM_IT, AGM_T_TORNARE_PERDE));
 	CHECK_STR(ott_testo(OTT_IT, OTT_T_MSG_NON_VALIDO), agm_testo(AGM_IT, AGM_T_NON_VALIDO));
 	CHECK_STR(ott_testo(OTT_IT, OTT_T_MSG_NON_RIUSCITO), agm_testo(AGM_IT, AGM_T_NON_RIUSCITO));
 	CHECK_STR(ott_testo(OTT_IT, OTT_T_PERCHE_PIENA), agm_testo(AGM_IT, AGM_T_PIENA));
@@ -887,6 +920,27 @@ static void blocco(void)
 	}
 }
 
+/* ------------------------------------------------------------ Dreamware Update installata da Dreamware */
+
+static void update(void)
+{
+	static const char TITOLO[] = "Dreamware Update non installata", SERVE[] = "Serve solo per gli aggiornamenti: puoi giocare lo stesso.";
+	const frasi piena = {TITOLO, SERVE, "Scheda di memoria piena: libera spazio e riapri Dreamware.", "Ho capito", "", ""};
+	const frasi a_mano = {TITOLO, SERVE, "Installa dreamware-update.vpk con VitaShell (guida nel README).", "Ho capito", "", ""};
+	ott_finestra f;
+	CHECK(!iup_da_dire(IUP_OK) && !iup_da_dire(IUP_SENZA_COPIA) && !iup_da_dire(IUP_BASTA));
+	for (int e = 0; e < IUP_ESITI; e++)
+		for (int l = 0; l < OTT_LINGUE && iup_da_dire((iup_esito)e); l++) {
+			ott_update(&f, l, (iup_esito)e);
+			finestra_ok(&f, "update", e);
+			if (l == OTT_IT)
+				confronta(&f, e == IUP_PIENA ? &piena : &a_mano, "update", e);
+		}
+	for (int l = 0; l < OTT_LINGUE; l++)
+		CHECK(caratteri(ott_testo(l, OTT_T_UP_PREPARO)) <= TITOLO_MAX);
+	CHECK_STR(ott_testo(OTT_EN, OTT_T_UP_PREPARO), "Getting Dreamware ready...");
+}
+
 TEST(test_ota_testi)
 {
 	tabella();
@@ -895,10 +949,12 @@ TEST(test_ota_testi)
 	sottotitoli();
 	avvisi();
 	altre_finestre();
+	finestre_dati();
 	righe();
 	messaggi();
 	delicata();
 	licenza();
 	apertura();
 	blocco();
+	update();
 }

@@ -16,6 +16,8 @@
 #  -VitaIp: l'indirizzo della PSVITA; senza, vita_ip di locale.txt (locale.esempio.txt).
 #  -SoloFtp: senza comandi (porta 1338), per quando vitacompanion non c'e': PSVITA accesa tenendo L, FTP di
 #   VitaShell. Solo aggiornamenti, con l'app chiusa a mano prima; alla fine si apre a mano.
+#  -FormatoPiuBasso: manda anche un'app che scrive i dati in un formato piu' vecchio di quella installata. Senza, lo
+#   script si ferma: l'app vecchia non leggerebbe chiavi e accesso PSN, e si rifarebbero PIN e QR.
 #  -Vpk di serie per -TitleId: DRMW00001 dwclient.vpk, DRMW00002 dwaggiorna.vpk,
 #   altrimenti dwprobe.vpk (in build-vita\vita).
 param(
@@ -24,7 +26,8 @@ param(
     [string]$Vpk = '',
     [switch]$Reinstall,
     [switch]$NoLaunch,
-    [switch]$SoloFtp
+    [switch]$SoloFtp,
+    [switch]$FormatoPiuBasso
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -66,6 +69,12 @@ function Send-Ftp([string]$local, [string]$remote) {
     if ($LASTEXITCODE -ne 0) { throw "FTP fallito ($LASTEXITCODE): $remote" }
 }
 
+# formato_dati di un versione.txt. 1 se la riga non c'e' o non e' un numero: e' il formato delle versioni di prima.
+function Leggi-FormatoDati($righe) {
+    foreach ($r in @($righe)) { if ("$r" -match '^\s*formato_dati=(\d{1,4})\s*$') { return [int]$Matches[1] } }
+    return 1
+}
+
 # Estrae il VPK (e' uno zip) in una cartella di lavoro.
 $work = Join-Path $root "build-vita\deploy\$TitleId"
 if (Test-Path $work) { Remove-Item -Recurse -Force $work }
@@ -86,6 +95,22 @@ if ($TitleId -eq 'DRMW00002' -and -not $installed) {
 
 if ($SoloFtp -and -not $installed) {
     throw "${TitleId}: non installata, o FTP che non risponde. Con -SoloFtp niente prima installazione (serve il comando promote)"
+}
+
+# Il formato dei dati non scende mai per sbaglio (docs/FIRMA.md, 6.1). Prima di mandare qualunque cosa.
+if (@('DRMW00001', 'DRMW00002') -ccontains $TitleId) {
+    $remoto = & curl.exe -s "ftp://${VitaIp}:1337/ux0:/app/$TitleId/versione.txt"
+    $esito = $LASTEXITCODE
+    # 78 e 19: il file non c'e' (app non installata, o piu' vecchia di versione.txt)
+    if ($esito -ne 0 -and $esito -ne 78 -and $esito -ne 19 -and $installed) {
+        throw "versione.txt di $TitleId non si legge dalla PSVITA (curl $esito): non mando niente"
+    }
+    $daPsvita = if ($esito -eq 0) { Leggi-FormatoDati $remoto } else { 1 }
+    $versioneVpk = Join-Path $work 'versione.txt'
+    $daVpk = if (Test-Path $versioneVpk) { Leggi-FormatoDati (Get-Content -LiteralPath $versioneVpk) } else { 1 }
+    if ($daVpk -lt $daPsvita -and -not $FormatoPiuBasso) {
+        throw "Sulla PSVITA c'e' $TitleId con i dati nel formato $daPsvita, il VPK usa il ${daVpk}: non leggerebbe chiavi e accesso PSN. Se va bene cosi', -FormatoPiuBasso"
+    }
 }
 
 if (-not $SoloFtp) { Write-Host "vitacompanion: $(Send-VitaCommand 'version')" }
@@ -117,8 +142,8 @@ if ($installed) {
     # programmi di prova nella radice dell'app (es. otaprova.self, solo sviluppo)
     Get-ChildItem $work -Filter *.self | ForEach-Object { Send-Ftp $_.FullName "ux0:/app/$TitleId/$($_.Name)" }
     # file dell'app nelle sottocartelle (font dei titoli in fonts/, licenze in licenses/,
-    # certificati CA dei server PSN in certs/)
-    foreach ($sub in @('fonts', 'licenses', 'certs')) {
+    # certificati CA dei server PSN in certs/, copia di Dreamware Update in update/)
+    foreach ($sub in @('fonts', 'licenses', 'certs', 'update')) {
         $dir = Join-Path $work $sub
         if (Test-Path $dir) {
             Get-ChildItem -File $dir | ForEach-Object { Send-Ftp $_.FullName "ux0:/app/$TitleId/$sub/$($_.Name)" }

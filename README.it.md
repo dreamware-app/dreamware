@@ -28,14 +28,14 @@
 | Account PSN | Lo stesso che usi sulla PS5 |
 | Wi-Fi | Rete a 2,4 GHz con WPA2. La rete mobile delle PSVITA 3G non è stata provata |
 | Internet, per giocare fuori casa | Sony chiede almeno 5 Mbit/s e ne consiglia 15 |
-| Spazio sulla PSVITA | Circa 5 MB, più circa 100 MB liberi per gli aggiornamenti |
-| Un PC e un telefono | Il PC per copiare due file, il telefono per entrare nell'account PSN |
+| Spazio sulla PSVITA | Circa 15 MB, più circa 100 MB liberi per gli aggiornamenti |
+| Un PC e un telefono | Il PC per copiare un file, il telefono per entrare nell'account PSN |
 
 ## Installazione e ripristino
 
 **La guida è qui: [Installazione e ripristino](docs/INSTALLAZIONE.md).** Se Dreamware ti ha scritto "guida nel README", è quella che cerchi:
 [cosa vedi, cosa fai](docs/INSTALLAZIONE.md#ripristino-cosa-vedi-cosa-fai) oppure
-[reinstallare i file VPK](docs/INSTALLAZIONE.md#f2-reinstalla-i-file-vpk).
+[reinstallare il file VPK](docs/INSTALLAZIONE.md#f2-reinstalla-il-file-vpk).
 
 Tre cose da sapere prima di cominciare:
 
@@ -43,17 +43,15 @@ Tre cose da sapere prima di cominciare:
 2. **Non c'è nessuna garanzia.** Dreamware è gratuito e viene dato così com'è.
 3. **Dopo la modifica non aggiornare mai il software di sistema della PSVITA.**
 
-**Scarica i due file da installare:**
+**Scarica il file da installare:** [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
 
-- [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
-- [dreamware-update.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware-update.vpk)
-
-Servono tutti e due. Con la PSVITA già pronta (3.65 con HENkaku Enso) bastano pochi minuti: copi i due file, li installi, apri Dreamware e premi
-**Attiva**. Le novità sono nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest).
+Con la PSVITA già pronta (3.65 con HENkaku Enso) bastano pochi minuti: copi il file, lo installi, apri Dreamware e premi **Attiva**. Le novità sono
+nella [pagina dell'ultima versione](https://github.com/dreamware-app/dreamware/releases/latest).
 
 ## Primo avvio
 
-1. Apri Dreamware. Alla domanda **Attivare l'apertura automatica?** premi X su **Attiva**, poi su **Riavvia ora**.
+1. Apri Dreamware. La prima volta si prepara per qualche secondo: non spegnere la PSVITA. Alla domanda **Attivare l'apertura automatica?** premi X su
+   **Attiva**, poi su **Riavvia ora**.
 2. Sulla PS5 attiva **Impostazioni > Sistema > Riproduzione remota > Abilita Riproduzione remota**.
 3. Su Dreamware apri **Console > Account PSN**, inquadra il codice QR con il telefono ed entra nel tuo account. Serve per registrare la PS5 e per
    giocare fuori casa.
@@ -96,7 +94,7 @@ Puoi scambiare L e R con L1 e R1 (**In gioco > Tasti dorsali**) e spostare le zo
 | **Console** | Le tue PS5, Aggiungi una PS5, Account PSN |
 | **In gioco** | Qualità video, Immagine senza tearing, Statistiche a schermo, Microfono, Soglia del microfono, Tasti dorsali, Touch posteriore |
 | **PSVITA** | Spegni, Riavvia, Luminosità, Impostazioni della PSVITA (Wi-Fi, Bluetooth, ora) |
-| **Dreamware** | Tema (Grafite o Grigio PS1), suoni, sfondo, Aggiornamenti, Controllo automatico, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
+| **Dreamware** | Tema (Grafite o Grigio PS1), suoni, sfondo, Aggiornamenti, Controllo automatico, Cancella i miei dati, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
 
 | In gioco | PSVITA |
 |---|---|
@@ -111,8 +109,8 @@ Le immagini vengono dallo schermo di una PSVITA. La PS5 che si vede è un esempi
 - **Immagine senza tearing:** di serie è attiva. Toglie le righe spezzate e aggiunge circa 8 millesimi di secondo.
 - **Microfono:** quando è spento, la PS5 non ti sente. In gioco lo accendi da Start e Select insieme, poi quadrato.
 
-In questa versione il menu è solo in italiano. L'inglese arriva con un aggiornamento. L'app Dreamware Update è in italiano se la PSVITA è in italiano,
-in inglese in tutti gli altri casi.
+In questa versione il menu è solo in italiano. L'inglese arriva con il prossimo aggiornamento. L'app Dreamware Update è in italiano se la PSVITA è in
+italiano, in inglese in tutti gli altri casi.
 
 ## Aggiornamenti
 
@@ -129,7 +127,9 @@ Da sapere:
   [Come controllarla anche tu](docs/VERIFY.md).
 - Se la versione nuova non parte, torna da sola quella di prima. Puoi anche tornare indietro tu: in **Dreamware > Aggiornamenti** premi triangolo,
   se compare "Torna alla" con il numero della versione di prima.
-- I tuoi dati e le PS5 registrate restano.
+- **Se dalla 1.2 torni a una versione precedente,** registra di nuovo le PS5 e rifai l'accesso PSN: quelle versioni non leggono i dati cifrati. Quando
+  aggiorni di nuovo, i dati di prima tornano.
+- Con un aggiornamento i tuoi dati e le PS5 registrate restano.
 - **Controllo automatico:** una volta al giorno, solo nel menu, Dreamware guarda se c'è una versione nuova. Non scarica niente da solo. Si spegne dalla voce
   con lo stesso nome.
 
@@ -160,8 +160,7 @@ allega **solo** questi file:
 Non contengono il nome della tua PS5, il tuo account o indirizzi di rete interi. `dwboot.log` e `ota.log` possono contenere i codici delle app aperte
 sulla PSVITA (per esempio `PCSB00000`). Prima di allegarli aprili e leggili, e cancella quello che non vuoi mostrare.
 
-**Non mandare mai la cartella `ux0:data/dreamware` intera, i file `.dwreg`, `psn-token.dat`, `account.txt` o i file `psp2core-*.psp2dmp`:** contengono le
-chiavi della tua PS5 e del tuo account.
+**Non mandare mai la cartella `ux0:data/dreamware` intera o i file `psp2core-*.psp2dmp`:** possono contenere le chiavi della tua PS5 e del tuo account.
 
 ## I tuoi dati
 
@@ -176,10 +175,10 @@ chiavi della tua PS5 e del tuo account.
 
 Dreamware non raccoglie statistiche e non manda niente a chi lo ha scritto. La password PSN la scrivi solo nella pagina di Sony.
 
-**In questa versione i dati salvati non sono cifrati.** Le chiavi delle PS5 registrate e l'accesso PSN stanno in chiaro in `ux0:data/dreamware`. Chi ha la
-scheda o la PSVITA può usarli per collegarsi alla tua PS5.
+**Le PS5 registrate, l'accesso PSN e l'ID dell'account sono salvati cifrati e legati alla tua PSVITA.** Copiati altrove, o su un'altra PSVITA, non si
+aprono. Chi ha in mano la PSVITA accesa può usarli lo stesso: Dreamware li apre senza password.
 
-- **Vendi, presti o fai riparare la PSVITA?** Prima [cancella i tuoi dati](docs/INSTALLAZIONE.md#f3-cancella-i-tuoi-dati).
+- **Vendi, presti o fai riparare la PSVITA?** Prima usa **Dreamware > Cancella i miei dati**: [come si fa](docs/INSTALLAZIONE.md#f3-cancella-i-tuoi-dati).
 - **Hai perso la scheda, o hai già venduto la PSVITA?** Esci da tutti i dispositivi nell'account PSN e togli la PSVITA dalla PS5:
   [come si fa](docs/INSTALLAZIONE.md#f4-hai-perso-la-scheda-o-venduto-la-psvita).
 

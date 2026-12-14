@@ -69,7 +69,8 @@ void dw_psn_print_arrival(dw_psn_out *o, const char *what, int64_t at, int64_t s
  * dwcli: psn-token.dat (pc/psn_cli.c); Vita: ux0:data/dreamware/psn-token.dat
  * (vita/common/psn_vita.c, sigillato nella versione per tutti). Può essere chiamata anche dal
  * thread di servizio dello stream (dw/psn_connect.h); la sequenza la chiama senza
- * annullamento (un rinnovo interrotto a metà può far perdere il refresh token). */
+ * annullamento (un rinnovo interrotto a metà può far perdere il refresh token). Ogni volta t va riempita da capo: il
+ * refresh token di prima è già stato azzerato (dw_psn_account_open, dw_psn_account_retry_401). */
 typedef dw_err (*dw_psn_tokens_fn)(void *user, dw_psn_tokens *t, bool force);
 
 typedef struct {

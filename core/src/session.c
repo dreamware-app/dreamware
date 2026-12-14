@@ -3,6 +3,7 @@
 #include "dw/crypto.h"
 #include "dw/log.h"
 #include "dw/mic.h"
+#include "dw/psn.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -217,8 +218,9 @@ static dw_err http_exchange(dw_socket s, const char *req, size_t req_len, char *
 	return dw_http_recv_header(s, buf, cap, len, resp, SESSION_TIMEOUT_MS);
 }
 
-dw_err dw_session_start(dw_session *s, const dw_registration *reg, const char *host_ip,
-                        uint32_t *reason)
+/* req e nonce: di dw_session_start, che li azzera a ogni uscita (RegistKey in chiaro, e quello che serve per le chiavi) */
+static dw_err start_tcp(dw_session *s, const dw_registration *reg, const char *host_ip, uint32_t *reason, char *req,
+                        size_t req_cap, uint8_t nonce[16])
 {
 	if (reason)
 		*reason = 0;
@@ -239,8 +241,7 @@ dw_err dw_session_start(dw_session *s, const dw_registration *reg, const char *h
 	size_t blen = 0;
 
 	/* 1. init */
-	char req[1024];
-	int rl = dw_session_build_init(req, sizeof(req), host_ip, reg->regist_key_hex);
+	int rl = dw_session_build_init(req, req_cap, host_ip, reg->regist_key_hex);
 	if (rl < 0) {
 		DW_LOGE("sessione: IP o RegistKey non validi");
 		return DW_ERR_INVALID;
@@ -257,7 +258,6 @@ dw_err dw_session_start(dw_session *s, const dw_registration *reg, const char *h
 		DW_LOGE("sessione: risposta all'init non ricevuta (%s)", dw_err_str(e));
 		return e;
 	}
-	uint8_t nonce[16];
 	uint32_t code = 0;
 	e = dw_session_parse_init(resp, nonce, &code);
 	if (reason)
@@ -286,7 +286,7 @@ dw_err dw_session_start(dw_session *s, const dw_registration *reg, const char *h
 	/* 3. ctrl: in caso di timeout si riapre la connessione e si rimandano gli
 	 * stessi byte, una volta sola (come chiaki-ng) */
 	uint64_t local = 0;
-	rl = dw_session_build_ctrl(req, sizeof(req), host_ip, &s->crypt, reg->regist_key, s->did,
+	rl = dw_session_build_ctrl(req, req_cap, host_ip, &s->crypt, reg->regist_key, s->did,
 	                           DW_SESSION_STREAMING_H264, &local);
 	if (rl < 0)
 		return DW_ERR_BUFFER;
@@ -356,6 +356,26 @@ dw_err dw_session_start(dw_session *s, const dw_registration *reg, const char *h
 	return DW_OK;
 }
 
+/* Alla fine di un avvio, riuscito o no. Se non è riuscito anche il contesto di cifratura: da lì si risale alla RP-Key, e
+ * la struttura resta a chi ha chiamato */
+static dw_err start_fine(dw_session *s, dw_err e, char *req, size_t req_cap, uint8_t nonce[16])
+{
+	dw_psn_wipe(req, req_cap);
+	dw_psn_wipe(nonce, 16);
+	if (e != DW_OK && s) {
+		dw_psn_wipe(&s->crypt, sizeof(s->crypt));
+		dw_psn_wipe(&s->ctrl.crypt, sizeof(s->ctrl.crypt));
+	}
+	return e;
+}
+
+dw_err dw_session_start(dw_session *s, const dw_registration *reg, const char *host_ip, uint32_t *reason)
+{
+	char req[1024];
+	uint8_t nonce[16];
+	return start_fine(s, start_tcp(s, reg, host_ip, reason, req, sizeof(req), nonce), req, sizeof(req), nonce);
+}
+
 /* ------------------------------------------------------------ fuori casa: RUDP */
 
 /* Una richiesta HTTP dentro RUDP (con il suo INIT/COOKIE): la risposta va in
@@ -374,9 +394,8 @@ static dw_err rudp_http(dw_session *s, uint16_t *remote, const char *req, size_t
 	return dw_http_parse_response(s->work.buf, *blen, &s->work.resp) == DW_OK ? DW_OK : DW_ERR_PARSE;
 }
 
-dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp *r,
-                             const char *host_ip, uint16_t ctrl_port, uint32_t *reason,
-                             dw_session_rudp_info *info)
+static dw_err start_rudp(dw_session *s, const dw_registration *reg, dw_rudp *r, const char *host_ip, uint16_t ctrl_port,
+                         uint32_t *reason, dw_session_rudp_info *info, char *req, size_t req_cap, uint8_t nonce[16])
 {
 	if (reason)
 		*reason = 0;
@@ -400,8 +419,7 @@ dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp 
 	uint16_t remote = 0;
 
 	/* 1. init (con FINISH) */
-	char req[1024];
-	int rl = dw_session_build_init_port(req, sizeof(req), host_ip, ctrl_port, reg->regist_key_hex);
+	int rl = dw_session_build_init_port(req, req_cap, host_ip, ctrl_port, reg->regist_key_hex);
 	if (rl < 0) {
 		s->rudp = NULL;
 		return DW_ERR_INVALID;
@@ -421,7 +439,6 @@ dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp 
 		info->init_finish_ok = fe == DW_OK;
 	if (fe != DW_OK)
 		DW_LOGW("sessione (RUDP): FINISH dopo l'init non arrivato (%s), proseguo", dw_err_str(fe));
-	uint8_t nonce[16];
 	uint32_t code = 0;
 	e = dw_session_parse_init(resp, nonce, &code);
 	if (reason)
@@ -453,7 +470,7 @@ dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp 
 
 	/* 3. ctrl: stesso socket, nuovo INIT/COOKIE; niente FINISH (il canale resta aperto) */
 	uint64_t local = 0;
-	rl = dw_session_build_ctrl_port(req, sizeof(req), host_ip, ctrl_port, &s->crypt, reg->regist_key,
+	rl = dw_session_build_ctrl_port(req, req_cap, host_ip, ctrl_port, &s->crypt, reg->regist_key,
 	                                s->did, DW_SESSION_STREAMING_H264, &local);
 	if (rl < 0) {
 		s->rudp = NULL;
@@ -465,7 +482,6 @@ dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp 
 		DW_LOGW("sessione (RUDP): nessuna risposta alla richiesta ctrl, riprovo");
 		e = rudp_http(s, &remote, req, (size_t)rl, &blen);
 	}
-	memset(req, 0, sizeof(req));
 	if (info)
 		info->ctrl_ms = (uint32_t)(dw_time_ms() - s->started_ms);
 	if (e != DW_OK) {
@@ -515,6 +531,15 @@ dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp 
 	DW_LOGI("sessione (RUDP): canale ctrl aperto (server type %d) in %llu ms", s->server_type,
 	        (unsigned long long)(dw_time_ms() - s->started_ms));
 	return DW_OK;
+}
+
+dw_err dw_session_start_rudp(dw_session *s, const dw_registration *reg, dw_rudp *r, const char *host_ip, uint16_t ctrl_port,
+                             uint32_t *reason, dw_session_rudp_info *info)
+{
+	char req[1024];
+	uint8_t nonce[16];
+	dw_err e = start_rudp(s, reg, r, host_ip, ctrl_port, reason, info, req, sizeof(req), nonce);
+	return start_fine(s, e, req, sizeof(req), nonce);
 }
 
 static bool is_open(const dw_session *s)
@@ -891,6 +916,9 @@ void dw_session_close(dw_session *s)
 {
 	if (!s)
 		return;
+	/* dal contesto di cifratura si risale alla RP-Key: con il canale chiuso non serve più */
+	dw_psn_wipe(&s->crypt, sizeof(s->crypt));
+	dw_psn_wipe(&s->ctrl.crypt, sizeof(s->ctrl.crypt));
 	if (s->rudp) {
 		/* su RUDP non c'è un messaggio di chiusura: la console chiude da sola senza
 		 * heartbeat; il socket resta al chiamante */

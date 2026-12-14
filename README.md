@@ -6,7 +6,7 @@
 
 *Dreamware is an independent project. It is not made, approved or supported by Sony, and it is not affiliated with Sony.*
 
-**For now the menus are in Italian only. English comes with an update.** Until then this page gives each Italian label with its meaning in parentheses.
+**For now the menus are in Italian only. English comes with the next update.** Until then this page gives each Italian label with its meaning in parentheses.
 
 ![The Dreamware home page: a PS5 that is on, ready to be picked](docs/img/console.png)
 
@@ -30,14 +30,14 @@
 | PSN account | The same one you use on the PS5 |
 | Wi-Fi | A 2.4 GHz network with WPA2. The mobile network of 3G models has not been tested |
 | Internet, to play away from home | Sony asks for at least 5 Mbit/s and recommends 15 |
-| Space on the PSVITA | About 5 MB, plus about 100 MB free for updates |
-| A PC and a phone | The PC to copy two files, the phone to sign in to your PSN account |
+| Space on the PSVITA | About 15 MB, plus about 100 MB free for updates |
+| A PC and a phone | The PC to copy one file, the phone to sign in to your PSN account |
 
 ## Installation and recovery
 
 **The guide is here: [Installation and recovery](docs/INSTALL.md).** If Dreamware told you "guida nel README" (guide in the README), this is what you are
 looking for: [what you see, what to do](docs/INSTALL.md#recovery-what-you-see-what-to-do) or
-[reinstall the VPK files](docs/INSTALL.md#f2-reinstall-the-vpk-files).
+[reinstall the VPK file](docs/INSTALL.md#f2-reinstall-the-vpk-file).
 
 Three things to know before you start:
 
@@ -45,18 +45,15 @@ Three things to know before you start:
 2. **There is no warranty.** Dreamware is free and is provided as it is.
 3. **After the modification, never update the PSVITA system software.**
 
-**Download the two files to install:**
+**Download the file to install:** [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
 
-- [dreamware.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware.vpk)
-- [dreamware-update.vpk](https://github.com/dreamware-app/dreamware/releases/latest/download/dreamware-update.vpk)
-
-You need both. If your PSVITA is ready (3.65 with HENkaku Enso) it takes only a few minutes: copy the two files, install them, open Dreamware and press
-**Attiva** (Turn on). What's new is on the [latest version page](https://github.com/dreamware-app/dreamware/releases/latest).
+If your PSVITA is ready (3.65 with HENkaku Enso) it takes only a few minutes: copy the file, install it, open Dreamware and press **Attiva** (Turn on).
+What's new is on the [latest version page](https://github.com/dreamware-app/dreamware/releases/latest).
 
 ## First start
 
-1. Open Dreamware. At the question **Attivare l'apertura automatica?** (Turn on automatic start?) press X on **Attiva** (Turn on), then on **Riavvia ora**
-   (Restart now).
+1. Open Dreamware. The first time it gets ready for a few seconds: do not turn off the PSVITA. At the question **Attivare l'apertura automatica?** (Turn on
+   automatic start?) press X on **Attiva** (Turn on), then on **Riavvia ora** (Restart now).
 2. On the PS5 turn on **Settings > System > Remote Play > Enable Remote Play**.
 3. In Dreamware open **Console > Account PSN** (PSN account), scan the QR code with your phone and sign in. You need this to register the PS5 and to play
    away from home.
@@ -100,7 +97,7 @@ In-game > Rear touch pad).
 | **Console** (Console) | Your PS5 consoles, Aggiungi una PS5 (Add a PS5), Account PSN (PSN account) |
 | **In gioco** (In-game) | Qualità video (Video quality), Immagine senza tearing (Tear-free image), Statistiche a schermo (On-screen stats), Microfono (Microphone), Soglia del microfono (Microphone threshold), Tasti dorsali (Shoulder buttons), Touch posteriore (Rear touch pad) |
 | **PSVITA** | Spegni (Turn off), Riavvia (Restart), Luminosità (Brightness), Impostazioni della PSVITA (PSVITA settings: Wi-Fi, Bluetooth, clock) |
-| **Dreamware** | Tema (Theme: Graphite or PS1 Gray), sounds, background, Aggiornamenti (Updates), Controllo automatico (Automatic check), Licenza (License), Crediti (Credits). Apertura automatica (Automatic start) is there only until it is on |
+| **Dreamware** | Tema (Theme: Graphite or PS1 Gray), sounds, background, Aggiornamenti (Updates), Controllo automatico (Automatic check), Cancella i miei dati (Delete my data), Licenza (License), Crediti (Credits). Apertura automatica (Automatic start) is there only until it is on |
 
 | In gioco (In-game) | PSVITA |
 |---|---|
@@ -132,7 +129,9 @@ Good to know:
   [How to check it yourself](docs/VERIFY.md).
 - If the new version does not start, the previous one comes back by itself. You can also go back yourself: in **Dreamware > Aggiornamenti** press triangle,
   if "Torna alla" (Go back to) appears with the number of the previous version.
-- Your data and registered PS5 consoles stay.
+- **If you go back from 1.2 to an earlier version,** register your PS5 consoles again and sign in to PSN again: those versions cannot read the encrypted
+  data. When you update again, your earlier data comes back.
+- With an update, your data and registered PS5 consoles stay.
 - **Controllo automatico (Automatic check):** once a day, only in the menu, Dreamware looks for a new version. It does not download anything by itself. You turn it
   off with the entry of the same name.
 
@@ -164,8 +163,7 @@ files:
 They do not contain the name of your PS5, your account or full network addresses. `dwboot.log` and `ota.log` may contain the codes of the apps that were open
 on the PSVITA (for example `PCSB00000`). Open and read them before you attach them, and delete what you do not want to show.
 
-**Never send the whole `ux0:data/dreamware` folder, the `.dwreg` files, `psn-token.dat`, `account.txt` or the `psp2core-*.psp2dmp` files:** they contain the keys
-of your PS5 and of your account.
+**Never send the whole `ux0:data/dreamware` folder or the `psp2core-*.psp2dmp` files:** they can contain the keys of your PS5 and of your account.
 
 ## Your data
 
@@ -180,10 +178,11 @@ of your PS5 and of your account.
 
 Dreamware collects no statistics and sends nothing to the person who wrote it. You type your PSN password only on Sony's own page.
 
-**In this version the saved data is not encrypted.** The keys of the registered PS5 consoles and the PSN sign-in are stored in the clear in `ux0:data/dreamware`.
-Anyone who has the card or the PSVITA can use them to connect to your PS5.
+**The registered PS5 consoles, the PSN sign-in and the account ID are saved encrypted and tied to your PSVITA.** Copied somewhere else, or on another PSVITA,
+they do not open. Anyone holding the PSVITA while it is on can still use them: Dreamware opens them without a password.
 
-- **Selling, lending or sending the PSVITA for repair?** First [delete your data](docs/INSTALL.md#f3-delete-your-data).
+- **Selling, lending or sending the PSVITA for repair?** First use **Dreamware > Cancella i miei dati** (Delete my data):
+  [how to do it](docs/INSTALL.md#f3-delete-your-data).
 - **Lost the card, or already sold the PSVITA?** Sign out of all devices in your PSN account and remove the PSVITA from the PS5:
   [how to do it](docs/INSTALL.md#f4-you-lost-the-card-or-sold-the-psvita).
 

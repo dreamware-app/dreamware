@@ -2,6 +2,7 @@
 #include "dw/discovery.h"
 #include "dw/log.h"
 #include "dw/net.h"
+#include "dw/psn.h"
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -187,18 +188,15 @@ dw_err dw_discovery_parse_response(const char *buf, size_t len, dw_discovery_hos
 	return DW_OK;
 }
 
-dw_err dw_regist_key_to_credential(const char *regist_key_hex, uint64_t *out)
+/* bytes e ascii: di dw_regist_key_to_credential, che li azzera (sono la RegistKey) */
+static dw_err credenziale(const char *regist_key_hex, uint64_t *out, uint8_t bytes[64], char ascii[65])
 {
-	if (!regist_key_hex || !out)
-		return DW_ERR_INVALID;
 	size_t hl = strlen(regist_key_hex);
-	uint8_t bytes[64];
-	int n = dw_hex_decode(regist_key_hex, hl, bytes, sizeof(bytes) - 1);
+	int n = dw_hex_decode(regist_key_hex, hl, bytes, 63);
 	if (n <= 0)
 		return DW_ERR_INVALID;
 	/* I byte decodificati sono a loro volta testo esadecimale, eventualmente
 	 * terminato da NUL di riempimento. */
-	char ascii[65];
 	size_t m = 0;
 	while (m < (size_t)n && bytes[m] != 0) {
 		ascii[m] = (char)bytes[m];
@@ -220,6 +218,18 @@ dw_err dw_regist_key_to_credential(const char *regist_key_hex, uint64_t *out)
 	}
 	*out = v;
 	return DW_OK;
+}
+
+dw_err dw_regist_key_to_credential(const char *regist_key_hex, uint64_t *out)
+{
+	if (!regist_key_hex || !out)
+		return DW_ERR_INVALID;
+	uint8_t bytes[64];
+	char ascii[65];
+	dw_err e = credenziale(regist_key_hex, out, bytes, ascii);
+	dw_psn_wipe(bytes, sizeof(bytes));
+	dw_psn_wipe(ascii, sizeof(ascii));
+	return e;
 }
 
 /* ------------------------------------------------------------ rete */
@@ -385,17 +395,16 @@ dw_err dw_discovery_wakeup(const char *ip, bool ps5, uint64_t credential)
 {
 	if (!ip)
 		return DW_ERR_INVALID;
-	char msg[256];
-	size_t len = dw_discovery_build_wakeup(msg, sizeof(msg), ps5, credential);
-	if (len == 0)
-		return DW_ERR_BUFFER;
 	struct sockaddr_in to;
 	if (dw_addr_ipv4(ip, ps5 ? DW_DISCOVERY_PORT_PS5 : DW_DISCOVERY_PORT_PS4, &to) != DW_OK)
 		return DW_ERR_INVALID;
 	dw_socket s = open_discovery_socket();
 	if (!dw_sock_valid(s))
 		return DW_ERR_NETWORK;
-	int r = dw_sock_sendto(s, msg, len, &to);
+	char msg[256]; /* la credenziale in chiaro: si azzera sempre */
+	size_t len = dw_discovery_build_wakeup(msg, sizeof(msg), ps5, credential);
+	dw_err e = len == 0 ? DW_ERR_BUFFER : dw_sock_sendto(s, msg, len, &to) == (int)len ? DW_OK : DW_ERR_NETWORK;
+	dw_psn_wipe(msg, sizeof(msg));
 	dw_sock_close(s);
-	return r == (int)len ? DW_OK : DW_ERR_NETWORK;
+	return e;
 }

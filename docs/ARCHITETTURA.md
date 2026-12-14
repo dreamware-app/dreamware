@@ -58,6 +58,7 @@ mic, voice                   pacchetti del microfono e pulizia della voce
 https, ws, json              client HTTPS e WebSocket, lettore JSON
 psn*, stun, rudp, qr         gioco fuori casa: accesso con il codice QR, sessione PSN, collegamento diretto
 scarico, ota_*               aggiornamenti: scaricamento, manifesto firmato, installazione, cosa mostra la pagina
+sigillo                      file con chiavi e accessi cifrati, legati alla PSVITA che li ha scritti (dalla 1.2)
 atlas, toast, uitext, sysuri parti dell'interfaccia senza GPU, provate anche sul PC
 logring                      registro in memoria
 stats, ping, probe           misure e protocollo degli strumenti di sviluppo

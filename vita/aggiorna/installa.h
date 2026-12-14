@@ -41,6 +41,7 @@ typedef struct {
 	bool interrotto;   /* voce "Continua l'aggiornamento" (INSTALLA e RIPRISTINO) */
 	bool precedente;   /* c'è una versione da rimettere */
 	char versione[6];  /* quale ("0.2"), "" se non c'è */
+	bool perde;        /* quella versione non legge i dati cifrati (dw_oi_ritorno_perde) */
 } agi_stato_menu;
 void agi_per_menu(agi_stato_menu *s);
 

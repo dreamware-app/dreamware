@@ -2,6 +2,7 @@
  * RPCrypt, solo PS5 (decisione D6). */
 #include "dw/rpcrypt.h"
 #include "dw/crypto.h"
+#include "dw/psn.h"
 
 #include "rp_keys.h"
 
@@ -77,8 +78,8 @@ dw_err dw_rpcrypt_init_regist_psn(dw_rpcrypt *c, dw_target target, const uint8_t
 		for (unsigned i = 0; i < DW_RPCRYPT_KEY_SIZE; i++)
 			c->bright[i] = (uint8_t)(dw_rp_regist_keys_0[i * DW_RP_REGIST_STRIDE + key_0_off] ^ e[i]);
 	}
-	memset(&cd, 0, sizeof(cd));
-	memset(e, 0, sizeof(e));
+	dw_psn_wipe(&cd, sizeof(cd));
+	dw_psn_wipe(e, sizeof(e));
 	return err;
 }
 

@@ -1,5 +1,5 @@
 *In italiano: questa pagina spiega come controllare che i file di una versione siano quelli veri. Per installare non serve. Il controllo breve è il
-passo C5 della [guida](INSTALLAZIONE.md#c5-facoltativo-controlla-che-i-file-siano-quelli-veri).*
+passo C5 della [guida](INSTALLAZIONE.md#c5-facoltativo-controlla-che-il-file-sia-quello-vero).*
 
 # How to verify a version
 
@@ -55,11 +55,12 @@ Copy-Item dreamware.vpk dreamware.zip
 Copy-Item dreamware-update.vpk aggiorna.zip
 Expand-Archive dreamware.zip check\dreamware
 Expand-Archive aggiorna.zip check\aggiorna
-Remove-Item -Recurse check\dreamware\sce_sys, check\aggiorna\sce_sys
+Remove-Item -Recurse check\dreamware\sce_sys, check\dreamware\update, check\aggiorna\sce_sys
 ```
 
 The folder names must be exactly `dreamware` and `aggiorna`: these are the names used in the list. The `sce_sys` folders (icons and app information) are not in the list, because
-an update never changes them: for those only check 1 counts.
+an update never changes them: for those only check 1 counts. The same goes for `update` inside `dreamware.vpk` (from version 1.2): it is a copy of Dreamware Update, which Dreamware installs by itself
+if it is missing.
 
 **By hand.** Each `file=` line in `manifest.txt` gives the app, the file name, the size in bytes and the SHA-256. Compare it with what you have:
 

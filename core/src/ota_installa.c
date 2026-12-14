@@ -695,6 +695,18 @@ bool dw_oi_plugin_da_provare(const dw_oi_giornale *g)
 	return dw_oi_riavvio_dopo_ritorno(g) && (g->fase == DW_OI_PROVA || g->fase == DW_OI_OK) && !g->partita_ok;
 }
 
+bool dw_oi_dati_nuovi(int letto, const dw_oi_giornale *g, uint32_t formato)
+{
+	if (letto != 1)
+		return letto == 0;
+	return g->da.formato_dati >= formato || (g->fase == DW_OI_OK && !dw_oi_plugin_da_provare(g));
+}
+
+bool dw_oi_ritorno_perde(const dw_oi_giornale *g)
+{
+	return g->da.formato_dati < g->a.formato_dati && dw_oi_dati_nuovi(1, g, g->a.formato_dati);
+}
+
 /* in PROVA e in OK il client può ancora chiedere il ritorno da solo? */
 static bool ritorno_da_solo(const dw_oi_giornale *g) { return !g->fermo && g->riprese < DW_OI_RIPRESE_AVANTI; }
 
