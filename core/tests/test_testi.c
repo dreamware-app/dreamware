@@ -10,8 +10,7 @@
 #include "../../vita/client/ota_testi.h"
 #include "../../vita/client/segreti_testi.h"
 #include "../../vita/client/testi_client.h"
-#include "testi_larghezze.h"
-#include "testi_posti.h"
+#include "testi_misura.h"
 
 #include <ctype.h>
 #include <stdint.h>
@@ -30,21 +29,6 @@
 
 /* ------------------------------------------------------------ elenchi */
 
-enum {
-#define P(nome, font, px, grasso, max, byte, righe) TXP_##nome,
-	TX_POSTI(P)
-#undef P
-	TXP_N
-};
-static const struct {
-	const char *nome;
-	int font, px, grasso, max, byte, righe;
-} POSTI[TXP_N] = {
-#define P(nome, font, px, grasso, max, byte, righe) {#nome, font, px, grasso, max, byte, righe},
-	TX_POSTI(P)
-#undef P
-};
-
 typedef struct {
 	char tipo; /* 'X' testo, 'A' anche, 'E' esempio */
 	const char *nome, *it, *en;
@@ -61,93 +45,6 @@ static const riga_def RIGHE[] = {
 #undef ESEMPIO
 };
 #define N_RIGHE (sizeof(RIGHE) / sizeof(RIGHE[0]))
-
-/* ------------------------------------------------------------ misure */
-
-/* prossimo carattere UTF-8, 0 alla fine, 0xFFFFFFFF se non valido */
-static uint32_t car(const char **p)
-{
-	const unsigned char *s = (const unsigned char *)*p;
-	if (!*s)
-		return 0;
-	int n = *s < 0x80 ? 0 : (*s & 0xE0) == 0xC0 ? 1 : (*s & 0xF0) == 0xE0 ? 2 : -1;
-	if (n < 0)
-		return 0xFFFFFFFFu;
-	uint32_t c = n == 0 ? *s : *s & (0x3Fu >> n);
-	s++;
-	for (int i = 0; i < n; i++, s++) {
-		if ((*s & 0xC0) != 0x80)
-			return 0xFFFFFFFFu;
-		c = c << 6 | (*s & 0x3Fu);
-	}
-	*p = (const char *)s;
-	return c;
-}
-
-/* pixel di t (fino a n byte) in un posto: come uig_text_width, più 24 px per ogni simbolo di un tasto */
-static int largo(const char *t, size_t n, int posto)
-{
-	int tot = 0;
-	const char *fine = t + n;
-	for (const char *p = t; p < fine;) {
-		if (p[0] == '{' && p + 2 < fine && p[2] == '}') {
-			tot += 24;
-			p += 3;
-			continue;
-		}
-		uint32_t c = car(&p);
-		if (c == 0 || c == 0xFFFFFFFFu)
-			break;
-		int i = c == 0x2026 ? 224 : c >= 32 && c <= 255 ? (int)c - 32 : '?' - 32;
-		const int px = POSTI[posto].px;
-		if (POSTI[posto].font == TXF_SISTEMA)
-			tot += TX_SISTEMA[px == 16 ? 0 : px == 17 ? 1 : px == 21 ? 2 : POSTI[posto].grasso ? 4 : 3][i];
-		else
-			tot += (TX_PLEX[POSTI[posto].font == TXF_PLEX400][i] * px + 5000) / 10000;
-	}
-	return tot;
-}
-
-/* Larghezza della riga più larga come la disegna il programma, e quante righe vengono */
-static int misura(const char *t, int posto, int *righe)
-{
-	const int max = POSTI[posto].max;
-	int w = largo(t, strlen(t), posto);
-	*righe = 1;
-	if (w <= max || POSTI[posto].righe == 1)
-		return w;
-	if (POSTI[posto].righe == 2) { /* toast_layout: lo spazio che fa venire le due righe più uguali */
-		int meglio = w;
-		for (const char *p = strchr(t, ' '); p; p = strchr(p + 1, ' ')) {
-			int a = largo(t, (size_t)(p - t), posto), b = largo(p + 1, strlen(p + 1), posto);
-			if ((a > b ? a : b) < meglio)
-				meglio = a > b ? a : b;
-		}
-		*righe = 2;
-		return meglio;
-	}
-	int piu = 0; /* draw_wrapped: a capo prima della parola che non ci sta */
-	const char *ini = t, *buono = NULL;
-	*righe = 0;
-	for (const char *p = t;; p++) {
-		if (*p && *p != ' ')
-			continue;
-		if (largo(ini, (size_t)(p - ini), posto) > max && buono) {
-			int a = largo(ini, (size_t)(buono - ini), posto);
-			piu = a > piu ? a : piu;
-			++*righe;
-			ini = buono + 1;
-			buono = NULL;
-		}
-		if (!*p) {
-			int a = largo(ini, (size_t)(p - ini), posto);
-			piu = a > piu ? a : piu;
-			++*righe;
-			return piu;
-		}
-		buono = p;
-	}
-}
 
 /* ------------------------------------------------------------ 1. tabella */
 
@@ -294,28 +191,8 @@ static void finestre_segreti(void)
 			un_posto("segreti", SGT_TESTI[i][l], i == SGT_VOCE ? TXP_VOCE : i >= SGT_NON_SCOLLEGATO ? TXP_POPUP : i == SGT_RIDOTTA || i == SGT_CANCELLO ? TXP_RIGA : TXP_SOTTO);
 }
 
-/* Colonna del QR: istruzioni (passo 28), dove sta il codice (24) e la nota più lunga devono finire sopra i pulsanti
- * (overlay_qr: prima riga a 150, primo pulsante a 402) */
-static void colonna_qr(void)
-{
-	for (int l = 0; l < DWT_LINGUE; l++) {
-		int r1, r2, r3 = 0;
-		misura(tx(l, TX_INQUADRA_CON_IL_TELEFONO_ACCEDI), TXP_QR16, &r1);
-		misura(tx(l, TX_IL_CODICE_E_NELLA_BARRA_DELL), TXP_QR17, &r2);
-		const int note[] = {TX_SONY_HA_ANNULLATO_L_ACCESSO, TX_NON_TROVO_IL_CODICE_SCRIVI_I_6, TX_ACCESSO_NON_AVVIATO_RIPROVA,
-		                    TX_CODICE_NON_ACCETTATO_E_SCADUTO};
-		for (size_t i = 0; i < sizeof(note) / sizeof(note[0]); i++) {
-			int r;
-			misura(tx(l, note[i]), TXP_QR17, &r);
-			r3 = r > r3 ? r : r3;
-		}
-		int ultima = 150 + 28 * r1 + 10 + 24 * r2 + 10 + 24 * (r3 - 1);
-		CHECK(ultima <= 388, "colonna del QR: le righe toccano i pulsanti");
-	}
-}
-
 /* Barra in alto, intera (draw_top, in carica): percentuale, batteria, fulmine, ora, scritta del Wi-Fi; a sinistra i 4
- * quadratini finiscono a 108 */
+ * quadratini finiscono a DW_XMB_SINISTRA + 60 */
 static void barra_in_alto(void)
 {
 	for (int l = 0; l < DWT_LINGUE; l++) {
@@ -323,9 +200,9 @@ static void barra_in_alto(void)
 		for (size_t i = 0; i < 2; i++) {
 			char ora[16];
 			dwt_componi(ora, sizeof(ora), l == DWT_IT ? "20:05" : tx(l, TX_ORA_PM), (dwt_valori){.s = {"12:05"}});
-			int w = 32 + largo("100%", 4, TXP_ALTO) + 7 + 35 + 20 + 24 + largo(ora, strlen(ora), TXP_ALTO) + 24 +
+			int w = DW_XMB_DESTRA + largo("100%", 4, TXP_ALTO) + 7 + 35 + 20 + DW_XMB_GRUPPI + largo(ora, strlen(ora), TXP_ALTO) + DW_XMB_GRUPPI +
 			        largo(tx(l, wifi[i]), strlen(tx(l, wifi[i])), TXP_ALTO);
-			CHECK(w <= 960 - 108 - 24, "barra in alto: %d px", w);
+			CHECK(w <= 960 - (DW_XMB_SINISTRA + 60) - 24, "barra in alto: %d px", w);
 		}
 	}
 }
@@ -435,7 +312,7 @@ static const struct {
 } AMMESSI[] = {
 	/* uguali nelle due lingue, o dati e non frasi */
 	{"client/main.c", "PS5"}, {"client/main.c", "L1"}, {"client/main.c", "L2"}, {"client/main.c", "R1"}, {"client/main.c", "R2"},
-	{"client/main.c", "Wi-Fi: "}, {"client/main.c", "Wi-Fi: %s"}, {"client/main.c", "ime"}, {"client/main.c", "Dreamware"}, {"client/main.c", "Dreamware "},
+	{"client/main.c", "Wi-Fi: "}, {"client/main.c", "Wi-Fi: %s"}, {"client/main.c", "ime"}, {"client/main.c", "retefinta"}, {"client/main.c", "Dreamware"}, {"client/main.c", "Dreamware "},
 	/* parole per il registro, preparate prima */
 	{"client/main.c", ", registro dell'ultima partita\\n"}, {"aggiorna/main.c", "Dreamware Aggiornamento %s (serie %u, build %s)"},
 	{"client/main.c", "finestra"}, {"client/main.c", "finestra del QR"}, {"client/main.c", "%s/%s/%s ms"},
@@ -623,7 +500,6 @@ TEST(test_testi)
 {
 	tabella();
 	finestre_segreti();
-	colonna_qr();
 	barra_in_alto();
 	fascia_in_basso();
 	meccanismo();

@@ -255,7 +255,7 @@ $paroleProva = @('interrompi', 'otaprova_installa', 'otaprova_guasto', 'otaprova
     # strumenti di sviluppo di Dreamware (DW_STRUMENTI, vita/CMakeLists.txt): comandi e registro dal PC, misure, file
     'otaprova', 'dreamware-ota-prova', 'latplay', 'dectest', 'asynctest', 'playpsn', 'psnfake', 'netfake', 'micrec',
     'impuri', 'pwrlock', 'rekeyprev', 'menuprev', 'crashavvio', 'prova2d', 'tlscheck', '# fatto', 'DRMWPROBE',
-    'retro_mappa', 'debug_wd', 'DA_FARE',
+    'retro_mappa', 'debug_wd', 'DA_FARE', 'provadito', 'provatrascina', 'retefinta',
     # le loro funzioni e variabili: si trovano anche se un comando cambia nome
     'dwl_start', 'dwl_take_command', 'watchdog_thread', 'uig_capture', 'dwi_inject', 'dwm_record', 'g_bat_fake', 'g_net_fake',
     # senza queste due nessuna porta TCP puo' aspettare un collegamento (il server della 9960 e' in devlink.c)

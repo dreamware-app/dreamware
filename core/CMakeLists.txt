@@ -36,6 +36,9 @@ add_library(dwcore STATIC
   src/qr.c
   src/atlas.c
   src/toast.c
+  # misure dell'interfaccia e movimento del menu principale (parte pura)
+  src/misure.c
+  src/lista.c
   src/uitext.c
   src/sysuri.c
   src/logring.c

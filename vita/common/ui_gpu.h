@@ -110,6 +110,11 @@ void uig_light(float cx, float cy, float diameter, uint32_t color, unsigned alph
 /* pannello "vetro" arrotondato di qualsiasi misura */
 void uig_panel(int x, int y, int w, int h, uint32_t color, unsigned alpha);
 void uig_rect(int x, int y, int w, int h, uint32_t color, unsigned alpha);
+/* rettangolo con gli angoli arrotondati di raggio r (al massimo metà del lato corto); r = 0: spigoli vivi */
+void uig_tondo(int x, int y, int w, int h, int r, uint32_t color, unsigned alpha);
+/* lo stesso, con una striscia larga largo px del colore striscia a sinistra, che segue la curva degli angoli. Trasparente usa un
+ * ritaglio: mai dentro un altro uig_clip */
+void uig_tondo_striscia(int x, int y, int w, int h, int r, uint32_t color, uint32_t striscia, int largo, unsigned alpha);
 /* da qui si disegna solo dentro il rettangolo [x0,x1) x [y0,y1), fino a uig_clip_off */
 void uig_clip(int x0, int y0, int x1, int y1);
 void uig_clip_off(void);

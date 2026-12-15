@@ -14,6 +14,8 @@
 
 #define BG_STEP 40 /* passo della griglia del motivo dello sfondo */
 #define SLICE 6 /* lato degli angoli del pannello (raggio 3 + bordo sfumato): angoli quasi vivi, tema piatto */
+#define TONDI 16  /* raggi diversi per uig_tondo (oggi ne servono una dozzina); uno in più si disegna a spigoli */
+#define TONDO_MAX 40
 
 /* Glifi in un atlante: poche texture grandi a 8 bit (la copertura fa da trasparenza,
  * colore bianco: U8_R111), riempite a ripiani (dw/atlas.h). Una texture per glifo
@@ -46,6 +48,10 @@ static struct {
 	bool atlas_full_logged;
 	fnt_face *font[UIG_F_COUNT];
 	vita2d_texture *qr; /* codice QR in vista (uig_qr_set), un pixel per modulo, in RAM */
+	struct {
+		int r;
+		vita2d_texture *t;
+	} disco[TONDI]; /* un disco per raggio, per gli angoli di uig_tondo: si crea al primo uso */
 } U;
 
 /* ------------------------------------------------------------ forme (distanza con segno) */
@@ -550,6 +556,8 @@ static vita2d_texture *make_shape(int w, int h, int kind, bool premul, bool line
 				d = note_sd(kind, x, y);
 			else if (kind == 100) /* pannello: rettangolo arrotondato */
 				d = sd_round_box(x, y, w * 0.5f, h * 0.5f, 3.0f);
+			else if (kind == 102) /* disco pieno: gli angoli di uig_tondo */
+				d = sqrtf(x * x + y * y) - w * 0.5f;
 			else /* 101: luce radiale (1 - r)^2 */
 				d = 0.0f;
 			if (kind == 101) {
@@ -709,6 +717,9 @@ void uig_fini(void)
 		vita2d_free_texture(U.page[p]);
 	if (U.qr)
 		vita2d_free_texture(U.qr);
+	for (int i = 0; i < TONDI; i++)
+		if (U.disco[i].t)
+			vita2d_free_texture(U.disco[i].t);
 	fnt_term();
 	vita2d_fini();
 	memset(&U, 0, sizeof(U));
@@ -937,6 +948,78 @@ void uig_panel(int x, int y, int w, int h, uint32_t color, unsigned alpha)
 void uig_rect(int x, int y, int w, int h, uint32_t color, unsigned alpha)
 {
 	vita2d_draw_rectangle((float)x, (float)y, (float)w, (float)h, rgba(color, alpha));
+}
+
+/* disco di raggio r (diametro 2r), dalla cache; NULL se la cache è piena o manca la memoria */
+static vita2d_texture *disco(int r)
+{
+	for (int i = 0; i < TONDI; i++) {
+		if (U.disco[i].r == r)
+			return U.disco[i].t;
+		if (!U.disco[i].r) {
+			U.disco[i].r = r;
+			U.disco[i].t = make_shape(2 * r, 2 * r, 102, false, false);
+			if (!U.disco[i].t)
+				DW_LOGW("ui: angolo di raggio %d non creato", r);
+			return U.disco[i].t;
+		}
+	}
+	static bool detto;
+	if (!detto) { /* una volta sola: da qui quel raggio esce a spigoli vivi */
+		detto = true;
+		DW_LOGW("ui: angoli, già %d raggi diversi: il raggio %d si disegna a spigoli", TONDI, r);
+	}
+	return NULL;
+}
+
+/* Quattro quarti di disco agli angoli e tre rettangoli che non si sovrappongono: anche trasparente, nessun punto è disegnato
+ * due volte. Le coordinate sono intere, quindi niente si sfuma fuori dagli angoli. */
+void uig_tondo(int x, int y, int w, int h, int r, uint32_t color, unsigned alpha)
+{
+	if (w <= 0 || h <= 0)
+		return;
+	r = r > w / 2 ? w / 2 : r;
+	r = r > h / 2 ? h / 2 : r;
+	r = r > TONDO_MAX ? TONDO_MAX : r;
+	vita2d_texture *t = r > 0 ? disco(r) : NULL;
+	if (!t) {
+		uig_rect(x, y, w, h, color, alpha);
+		return;
+	}
+	const unsigned c = rgba(color, alpha);
+	const float R = (float)r;
+	vita2d_draw_texture_tint_part(t, (float)x, (float)y, 0, 0, R, R, c);
+	vita2d_draw_texture_tint_part(t, (float)(x + w - r), (float)y, R, 0, R, R, c);
+	vita2d_draw_texture_tint_part(t, (float)x, (float)(y + h - r), 0, R, R, R, c);
+	vita2d_draw_texture_tint_part(t, (float)(x + w - r), (float)(y + h - r), R, R, R, R, c);
+	if (w > 2 * r) {
+		vita2d_draw_rectangle((float)(x + r), (float)y, (float)(w - 2 * r), R, c);
+		vita2d_draw_rectangle((float)(x + r), (float)(y + h - r), (float)(w - 2 * r), R, c);
+	}
+	if (h > 2 * r)
+		vita2d_draw_rectangle((float)x, (float)(y + r), (float)w, (float)(h - 2 * r), c);
+}
+
+void uig_tondo_striscia(int x, int y, int w, int h, int r, uint32_t color, uint32_t striscia, int largo, unsigned alpha)
+{
+	if (r <= 0) {
+		uig_rect(x, y, w, h, color, alpha);
+		uig_rect(x, y, largo, h, striscia, alpha);
+		return;
+	}
+	if (alpha >= 255) {
+		/* la forma del colore più corta del raggio a destra: sotto il pannello non sbuca dalla curva. La striscia ha il bordo
+		 * destro curvo, come nelle immagini approvate */
+		uig_tondo(x, y, w - r, h, r, striscia, alpha);
+		uig_tondo(x + largo, y, w - largo, h, r, color, alpha);
+		return;
+	}
+	/* trasparente (passaggio fra due categorie): due forme sovrapposte si sommerebbero e tutta la barra prenderebbe il colore della
+	 * striscia. La forma intera, poi la stessa ritagliata ai primi largo px */
+	uig_tondo(x, y, w, h, r, color, alpha);
+	uig_clip(x, y, x + largo, y + h);
+	uig_tondo(x, y, w, h, r, striscia, alpha);
+	uig_clip_off();
 }
 
 /* ritaglio di vita2d (stencil): il rettangolo vale per i disegni che seguono */

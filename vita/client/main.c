@@ -51,6 +51,8 @@
 #endif
 
 #include "dw/discovery.h"
+#include "dw/lista.h"          /* il menu principale che si muove: voci, tasti, dito */
+#include "dw/misure.h"         /* misure di voci, finestre e pulsanti, angoli */
 #include "dw/https.h"          /* dw_clock_now_unix */
 #include "dw/log.h"
 #include "dw/net.h"
@@ -115,7 +117,7 @@ _Static_assert(DW_STRUMENTI == DW_BUILD_SVILUPPO, "DW_STRUMENTI e DW_BUILD_SVILU
  * PIN) non va mai nel log. */
 static const char *cmd_for_log(const char *cmd)
 {
-	return strncmp(cmd, "ime ", 4) == 0 ? "ime" : cmd;
+	return strncmp(cmd, "ime ", 4) == 0 ? "ime" : strncmp(cmd, "retefinta", 9) == 0 ? "retefinta" : cmd;
 }
 
 static void log_done(const char *cmd)
@@ -164,6 +166,7 @@ typedef struct {
 	uint32_t band_text, band_glyph[4]; /* sulla fascia in basso e sui pulsanti */
 	uint32_t panel, panel_edge, dim, button, button_text;
 	unsigned dim_a; /* scurimento dietro le finestre */
+	float sopra[2]; /* trasparenza della voce prima, sopra la fila delle categorie, e di quella accanto all'ora */
 } theme_t;
 
 static const theme_t THEMES[2] = {
@@ -178,7 +181,7 @@ static const theme_t THEMES[2] = {
 	 GFX_RGB(242, 240, 234),
 	 {GFX_RGB(96, 136, 232), GFX_RGB(234, 60, 72), GFX_RGB(0, 196, 140), GFX_RGB(232, 128, 190)},
 	 GFX_RGB(66, 68, 72), GFX_RGB(194, 194, 190), GFX_RGB(24, 25, 27), GFX_RGB(88, 90, 95), GFX_RGB(242, 240, 234),
-	 170},
+	 170, {0.64f, 0.36f}},
 	{TX_GRIGIO_PS1, TX_CHIARO_IL_GRIGIO_DELLA_PRIMA,
 	 {GFX_RGB(184, 184, 179), GFX_RGB(178, 178, 173), GFX_RGB(102, 104, 108)},
 	 GFX_RGB(42, 43, 45), GFX_RGB(58, 59, 62), GFX_RGB(72, 74, 78),
@@ -190,7 +193,7 @@ static const theme_t THEMES[2] = {
 	 GFX_RGB(236, 236, 232),
 	 {GFX_RGB(150, 180, 255), GFX_RGB(255, 120, 128), GFX_RGB(80, 220, 170), GFX_RGB(255, 150, 210)},
 	 GFX_RGB(208, 208, 204), GFX_RGB(58, 59, 62), GFX_RGB(60, 61, 64), GFX_RGB(58, 59, 62), GFX_RGB(242, 240, 234),
-	 120},
+	 120, {0.82f, 0.52f}}, /* sul chiaro servono valori più alti per leggere uguale (piano dell'interfaccia, 3.1) */
 };
 static const theme_t *g_th = &THEMES[0];
 
@@ -888,6 +891,7 @@ enum {
 
 typedef struct {
 	char title[64], sub[112];
+	uint32_t chiave; /* sempre la stessa per la stessa cosa (dw_lista_voci): la scelta segue la voce quando l'elenco cambia */
 	int icon;   /* UIG_IT_*: icona della voce */
 	int status; /* 0 nessuno, 1 accesa, 2 a riposo, 3 non registrata, 4 non trovata */
 	int action, arg;
@@ -904,6 +908,26 @@ typedef struct {
 
 #define N_CATS 4
 static category_t g_cat[N_CATS];
+/* Il menu che si muove (dw/lista.h): categoria e voce scelte, posizioni, molle, dito */
+static dw_lista g_lista;
+
+/* PS5: dal MAC, uguale prima e dopo la registrazione (FNV-1a, il bit alto la separa dalle altre voci) */
+static uint32_t chiave_ps5(const char *mac)
+{
+	uint32_t h = 2166136261u;
+	for (const unsigned char *p = (const unsigned char *)mac; *p; p++)
+		h = (h ^ *p) * 16777619u;
+	return 0x80000000u | h;
+}
+
+/* le voci della categoria c a dw_lista: dopo ogni build_model, e dopo chi toglie una voce a mano */
+static void lista_voci(int c)
+{
+	uint32_t k[MAX_ITEMS];
+	for (int j = 0; j < g_cat[c].n; j++)
+		k[j] = g_cat[c].items[j].chiave;
+	dw_lista_voci(&g_lista, c, k, g_cat[c].n);
+}
 /* livello di luminosità 1..10 per il sottotitolo (-1 = non letto); si legge dal registro
  * solo all'avvio e al ritorno dalle Impostazioni di Sony (g_bright_stale), non a ogni frame */
 static int g_bright_level = -1;
@@ -924,9 +948,9 @@ static void draw_chips_sized(int x, int y, int active, int sz)
 {
 	int step = sz + sz * 2 / 5; /* 10 -> 14, 12 -> 16 */
 	for (int i = 0; i < N_CATS; i++)
-		uig_rect(x + i * step, y, sz, sz, cat_accent(i), 255);
+		uig_tondo(x + i * step, y, sz, sz, DW_R_QUAD, cat_accent(i), 255);
 	if (active >= 0 && active < N_CATS)
-		uig_rect(x + active * step, y + sz + 4, sz, 3, WHITE, 255);
+		uig_tondo(x + active * step, y + sz + 4, sz, 3, 1, WHITE, 255);
 }
 
 static void draw_chips(int x, int y, int active)
@@ -934,19 +958,24 @@ static void draw_chips(int x, int y, int active)
 	draw_chips_sized(x, y, active, 10);
 }
 
-/* barra di selezione opaca a spigoli vivi con la linguetta del colore della categoria */
+/* barra di selezione opaca, arrotondata, con la linguetta del colore della categoria che segue la curva */
 static void draw_select_bar(int x, int y, int w, int h, uint32_t accent, unsigned alpha)
 {
-	uig_rect(x, y, w, h, g_th->bar, alpha);
-	uig_rect(x, y, 6, h, accent, alpha);
+	uig_tondo_striscia(x, y, w, h, DW_R_BARRA, g_th->bar, accent, 6, alpha);
 }
 
-/* finestra: fondo scurito dietro, pannello opaco, bordo superiore pieno da 4 px */
+/* pannello opaco con il bordo chiaro in alto, che segue la curva degli angoli */
+static void draw_pannello(int x, int y, int w, int h)
+{
+	uig_tondo(x, y, w, h - DW_R_FIN, DW_R_FIN, g_th->panel_edge, 255);
+	uig_tondo(x, y + 4, w, h - 4, DW_R_FIN, g_th->panel, 255);
+}
+
+/* finestra: fondo scurito dietro, pannello */
 static void draw_window(int x, int y, int w, int h)
 {
 	uig_rect(0, 0, UIG_W, UIG_H, g_th->dim, g_th->dim_a);
-	uig_panel(x, y, w, h, g_th->panel, 255);
-	uig_rect(x, y, w, 4, g_th->panel_edge, 255);
+	draw_pannello(x, y, w, h);
 }
 
 static item_t *add_item(category_t *c, int icon, const char *title, const char *sub, int status, int action, int arg)
@@ -960,6 +989,7 @@ static item_t *add_item(category_t *c, int icon, const char *title, const char *
 	it->status = status;
 	it->action = action;
 	it->arg = arg;
+	it->chiave = ((uint32_t)action + 1u) << 16 | ((uint32_t)arg & 0xffffu); /* le PS5 la cambiano: build_model */
 	return it;
 }
 
@@ -972,6 +1002,11 @@ static item_t *add_item(category_t *c, int icon, const char *title, const char *
  * a schermo sì, nel registro mai. */
 static char g_net_name[SCE_NETCTL_INFO_SSID_LEN_MAX + 1];
 static unsigned g_net_name_gen;   /* cambia con il nome: il menu in gioco rifà il taglio */
+#if DW_STRUMENTI
+/* "retefinta NOME" dal PC: con il Wi-Fi collegato si vede questo nome al posto di quello vero, per le foto pubbliche (quello
+ * di un hotspot può contenere il nome di una persona). "retefinta" da solo torna al nome vero. */
+static char g_rete_finta[40];
+#endif
 
 /* st: stato di sceNetCtl appena letto; il nome si chiede solo con la rete collegata */
 static void net_name_refresh(int st)
@@ -985,6 +1020,10 @@ static void net_name_refresh(int st)
 			info.ssid[SCE_NETCTL_INFO_SSID_LEN_MAX] = '\0';
 			dw_text_printable(name, sizeof(name), info.ssid);
 		}
+#if DW_STRUMENTI
+		if (g_rete_finta[0])
+			dw_strlcpy(name, g_rete_finta, sizeof(name));
+#endif
 	}
 	if (strcmp(name, g_net_name) != 0) {
 		memcpy(g_net_name, name, sizeof(name));
@@ -1092,10 +1131,14 @@ static void build_model(void)
 		int status = k->state == ST_READY ? 1 : k->state == ST_STANDBY ? 2 : 4;
 		if (k->registered) {
 			dwt_componi(sub, sizeof(sub), TXT(TX_REGISTRATA), (dwt_valori){.s = {st, k->addr[0] ? " · " : "", k->addr}});
-			add_item(c, UIG_IT_PS5, k->name, sub, status, ACT_CONNECT, i);
+			item_t *it = add_item(c, UIG_IT_PS5, k->name, sub, status, ACT_CONNECT, i);
+			if (it)
+				it->chiave = chiave_ps5(k->host_id);
 		} else {
 			dwt_componi(sub, sizeof(sub), TXT(TX_DA_REGISTRARE), (dwt_valori){.s = {st, k->addr}});
-			add_item(c, UIG_IT_PS5, k->name, sub, 3, ACT_REGISTER, i);
+			item_t *it = add_item(c, UIG_IT_PS5, k->name, sub, 3, ACT_REGISTER, i);
+			if (it)
+				it->chiave = chiave_ps5(k->host_id);
 		}
 	}
 	cons_unlock();
@@ -1194,67 +1237,15 @@ static void build_model(void)
 	add_item(c, UIG_IT_REKEY, SGT_TESTI[SGT_VOCE][lng_lingua()], SGT_TESTI[SGT_VOCE_SOTTO][lng_lingua()], 0, ACT_CANCELLA, 0);
 	add_item(c, UIG_IT_LICENSE, ott_testo(lng_lingua(), OTT_T_LICENZA), ott_testo(lng_lingua(), OTT_T_LIC_SOTTO), 0, ACT_LICENSE, 0);
 	add_item(c, UIG_IT_CREDITS, TXT(TX_CREDITI), TXT(TX_COMPONENTI_DI_TERZI_VEDI_THIRD), 0, ACT_CREDITS, 0); /* X 20 volte: LiveArea */
+	for (int i = 0; i < N_CATS; i++)
+		lista_voci(i);
 }
 
 /* ------------------------------------------------------------ disegno */
 
-#define CAT_X 250
-#define CAT_Y 122
-#define CAT_STEP 170
-#define ICON 96
-#define ITEM_Y 254
-#define ITEM_STEP 58
-#define ITEMS_VISIBLE 4
-#define ITEM_BAR_W 600 /* barra di selezione delle voci, da x - 22 (x: colonna delle icone delle voci) */
-/* sottotitolo di una voce: da x + 52 alla fine della barra (x + 578), con 20 px d'aria */
-#define ITEM_SUB_MAX_W (ITEM_BAR_W - 22 - 52 - 20)
-
-/* Fine corsa elastico: arrivati in fondo, spingendo oltre la lista si sposta un
- * poco (con resistenza, mai più di SPRING_MAX px) e torna al suo posto con una
- * molla appena smorzata. */
-typedef struct {
-	float p, v; /* spostamento (px) e velocità (px/s) */
-	bool hold;  /* il dito lo tiene spostato */
-} spring_t;
-
-#define SPRING_MAX 36.0f
-
-/* spostamento con resistenza per d px di dito oltre la fine */
-static float rubber(float d)
-{
-	float a = SPRING_MAX * (1.0f - expf(-fabsf(d) / 90.0f));
-	return d < 0 ? -a : a;
-}
-
-/* colpetto (frecce, o una corsa che arriva in fondo): dir = verso, forza in px/s */
-static void spring_bump(spring_t *s, int dir, float force)
-{
-	s->v += (float)dir * force;
-	if (s->v > 900.0f)
-		s->v = 900.0f;
-	if (s->v < -900.0f)
-		s->v = -900.0f;
-}
-
-static void spring_step(spring_t *s, float dt)
-{
-	if (s->hold) {
-		s->v = 0.0f;
-		return;
-	}
-	/* passi da al massimo 8 ms: la molla resta stabile anche con un frame lento */
-	for (float left = dt; left > 0.0f; left -= 0.008f) {
-		float h = left < 0.008f ? left : 0.008f;
-		s->v += (-320.0f * s->p - 26.0f * s->v) * h; /* ~18 rad/s, smorzamento 0,73: un rimbalzo appena */
-		s->p += s->v * h;
-	}
-	if (fabsf(s->p) < 0.2f && fabsf(s->v) < 3.0f)
-		s->p = s->v = 0.0f;
-}
+/* Le misure sono in dw/misure.h, raggi degli angoli compresi; il movimento del menu in dw/lista.h */
 
 static struct {
-	int cat, item[N_CATS];
-	float cat_pos, item_pos;
 	uint64_t t0;
 	int net_state; /* ultimo stato di sceNetCtl (-1 = non letto) */
 	int net_rssi;  /* segnale Wi-Fi in % (-1 = non letto) */
@@ -1264,12 +1255,11 @@ static struct {
 #if DW_STRUMENTI
 	bool menu_preview; /* prove dal PC: il menu in gioco sopra l'XMB, per le catture */
 #endif
-	/* fine corsa elastico: spostamento in px delle icone (x) e della lista (y) */
-	spring_t sx, sy;
 	unsigned lock_taps;
 	uint64_t lock_last_ms;
 	uint64_t unlock_ms; /* sblocco: per UNLOCK_GUARD_MS X e tocchi non aprono niente */
 } V = {.net_state = -1, .net_rssi = -1};
+static int g_wifi_x = DW_SCHERMO_W; /* dove comincia in alto il gruppo del Wi-Fi (draw_top): la voce accanto all'ora si ferma prima */
 
 static float clampf(float v, float lo, float hi)
 {
@@ -1294,9 +1284,8 @@ enum { TOAST_OK, TOAST_WARN, TOAST_INFO };
 #define TOAST_MAX_W (UIG_W - 96) /* margini di 48 px come la barra in alto e i suggerimenti */
 #define TOAST_PAD 62            /* striscia, icona e margini attorno al testo */
 #define TOAST_RISE 12           /* px dello scorrimento in entrata e in uscita */
-#define TOAST_C_H 64            /* al centro: una riga, e due righe */
-#define TOAST_C_H2 96
-#define TOAST_C_MAX_W 760
+/* al centro: sotto la barra della voce scelta, in colonna con lei (dw_msg_rett) */
+#define TOAST_C_MAX_W DW_MSG_MAX_W
 #define TOAST_C_PAD 76
 #define TOAST_STALE_MS 10000    /* chiesto e mai disegnato da tanto (in gioco): non si mostra più */
 
@@ -1317,7 +1306,7 @@ static struct {
 	float level;           /* visibilità dell'ultimo frame disegnato (0 = niente in vista) */
 	uint64_t level_ms;     /* quando: senza frame da un po' (partita) non è più in vista */
 	float last_old_a, last_new_a;
-	int last_w, last_h;    /* misura dell'ultimo frame disegnato */
+	int last_x, last_y, last_w, last_h; /* posto e misura dell'ultimo frame disegnato */
 } T;
 #if DW_STRUMENTI
 static int g_toast_fermo = -1; /* prove dal PC ("toastfermo MS"): animazione ferma a MS (-1 = no) */
@@ -1447,15 +1436,15 @@ static void draw_hint(int fid, int x, int y, const char *s, uint32_t color, unsi
 /* Sottotitolo di "Impostazioni della PSVITA": il Wi-Fi nominato per primo, perché dal
  * 2026-12-10 si cambia solo da lì (voce Wi-Fi tolta). Misurato una volta per lingua come lo disegna l'XMB
  * (draw_hint nel font dei sottotitoli, che non cambia col tema); se non sta nella barra di
- * selezione, la versione senza "e altro". Stima dalle catture: ~410 px su ITEM_SUB_MAX_W (506). */
+ * selezione, la versione senza "e altro". Stima dalle catture: ~410 px su DW_XMB_TESTO_W (506). */
 static const char *settings_sub(void)
 {
 	static const char *full, *sub; /* full: il testo misurato, uno per lingua */
 	if (full != TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU)) {
 		full = TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU);
 		int w = hint_width(UIG_F_SUB, full);
-		sub = w <= ITEM_SUB_MAX_W ? full : TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU_2);
-		DW_LOGI("ui: sottotitolo di Impostazioni della PSVITA: %d px su %d, %s", w, ITEM_SUB_MAX_W,
+		sub = w <= DW_XMB_TESTO_W ? full : TXT(TX_WI_FI_CUFFIE_BLUETOOTH_PIU_2);
+		DW_LOGI("ui: sottotitolo di Impostazioni della PSVITA: %d px su %d, %s", w, DW_XMB_TESTO_W,
 		        sub == full ? "intero" : "senza \"e altro\"");
 	}
 	return sub;
@@ -1475,15 +1464,16 @@ static int g_net_fake = -1;
 static void draw_battery(int x, int y, int pct, bool charging)
 {
 	const int w = 32, h = 16, t = 2; /* barra in alto più grande (richiesta dell'utente) */
-	uig_rect(x, y, w, t, WHITE, 230);
-	uig_rect(x, y + h - t, w, t, WHITE, 230);
-	uig_rect(x, y, t, h, WHITE, 230);
-	uig_rect(x + w - t, y, t, h, WHITE, 230);
-	uig_rect(x + w, y + 5, 3, h - 10, WHITE, 230); /* piolo */
+	/* contorno con gli angoli smussati: i lati si fermano un pixel prima dell'angolo */
+	uig_rect(x + 1, y, w - 2, t, WHITE, 230);
+	uig_rect(x + 1, y + h - t, w - 2, t, WHITE, 230);
+	uig_rect(x, y + 1, t, h - 2, WHITE, 230);
+	uig_rect(x + w - t, y + 1, t, h - 2, WHITE, 230);
+	uig_tondo(x + w, y + 5, 3, h - 10, 1, WHITE, 230); /* piolo */
 	int fw = (w - 2 * t - 2) * (pct < 0 ? 0 : pct > 100 ? 100 : pct) / 100;
 	uint32_t fc = charging ? g_th->ok : pct <= 10 ? g_th->danger : pct <= 20 ? g_th->warn : WHITE;
 	if (fw > 0)
-		uig_rect(x + t + 1, y + t + 1, fw, h - 2 * t - 2, fc, 255);
+		uig_tondo(x + t + 1, y + t + 1, fw, h - 2 * t - 2, 1, fc, 255);
 }
 
 /* "20:05"; in inglese "8:05 PM" se la PSVITA è su 12 ore */
@@ -1496,6 +1486,8 @@ static void ora_testo(char *out, size_t cap, const SceDateTime *clk)
 	else
 		snprintf(out, cap, "%s", n);
 }
+
+static int menu_text_width(void *user, const char *t); /* più sotto: la larghezza per dw_text_fit */
 
 static void draw_top(void)
 {
@@ -1519,9 +1511,9 @@ static void draw_top(void)
 	if (sceRtcGetCurrentClockLocalTime(&clk) >= 0)
 		ora_testo(clock, sizeof(clock), &clk);
 	/* da destra: percentuale, icona della batteria, orologio, Wi-Fi */
-	int xp = UIG_W - 32 - uig_text_width(f, pct);
+	int xp = UIG_W - DW_XMB_DESTRA - uig_text_width(f, pct);
 	uig_text(f, xp, base, pct, WHITE, 230);
-	const int gap = 24; /* stesso spazio fra Wi-Fi e ora e fra ora e batteria */
+	const int gap = DW_XMB_GRUPPI; /* stesso spazio fra Wi-Fi e ora e fra ora e batteria */
 	int xb = xp - 7 - 35; /* la percentuale vicina all'icona (larga 32 + 3 di piolo) */
 	draw_battery(xb, base - 16, bat, charging);
 	int xl = xb; /* bordo sinistro del gruppo della batteria */
@@ -1531,85 +1523,124 @@ static void draw_top(void)
 	}
 	int xr = xl - gap - uig_text_width(f, clock);
 	uig_text(f, xr, base, clock, WHITE, 230);
-	draw_chips_sized(48, base - 14, (int)lroundf(V.cat_pos), 12); /* la categoria in cui si è */
+	draw_chips_sized(DW_XMB_SINISTRA, base - 14, (int)lroundf(g_lista.cat_pos), 12); /* la categoria in cui si è */
 	if (net == SCE_NETCTL_STATE_CONNECTED) {
 		/* tacche del segnale, come sui telefoni: 4 sopra il 75%, 1 sotto il 25% */
 		int bars = V.net_rssi < 0 ? 4 : V.net_rssi > 75 ? 4 : V.net_rssi > 50 ? 3 : V.net_rssi > 25 ? 2 : 1;
 		int bx = xr - gap - (3 * 7 + 5); /* le 4 tacche sono larghe 26 */
 		for (int i = 0; i < 4; i++) {
 			int h = 6 + i * 4;
-			uig_rect(bx + i * 7, base - h, 5, h, WHITE, i < bars ? 230 : 70);
+			uig_tondo(bx + i * 7, base - h, 5, h, 1, WHITE, i < bars ? 230 : 70);
+		}
+		g_wifi_x = bx;
+		/* nome della rete a sinistra delle tacche (richiesta dell'utente, 2026-12-12), tagliato con "…": rifatto solo quando
+		 * cambia. Lo legge net_name_refresh quando la rete si collega o cambia, mai qui */
+		static char nome[96];
+		static unsigned nome_gen = ~0u;
+		fnt_face *fs = f; /* lo stesso carattere dell'ora e della batteria (richiesta dell'utente, 2026-12-15) */
+		if (nome_gen != g_net_name_gen) {
+			nome_gen = g_net_name_gen;
+			nome[0] = '\0';
+			if (g_net_name[0])
+				dw_text_fit(nome, sizeof(nome), g_net_name, DW_XMB_RETE_W, menu_text_width, fs);
+		}
+		if (nome[0]) {
+			g_wifi_x = bx - DW_XMB_RETE_ARIA - uig_text_width(fs, nome);
+			uig_text(fs, g_wifi_x, base, nome, WHITE, 230); /* poggia sulla riga delle tacche e dell'ora */
 		}
 	} else {
 		const char *w = net == SCE_NETCTL_STATE_CONNECTING || net == SCE_NETCTL_STATE_FINALIZING
 		                    ? TXT(TX_WI_FI_COLLEGAMENTO)
 		                    : TXT(TX_WI_FI_NON_COLLEGATO);
-		uig_text(f, xr - gap - uig_text_width(f, w), base, w, g_th->warn_text, 255);
+		g_wifi_x = xr - gap - uig_text_width(f, w);
+		uig_text(f, g_wifi_x, base, w, g_th->warn_text, 255);
 	}
 }
 
+/* Una voce: icona, pallino dello stato, nome e sottotitolo. barra = nei colori della barra; stretta da 0 a 1 = sale verso la
+ * riga dell'ora lasciando il sottotitolo (dw_lista_riga) */
+static void xmb_voce(const item_t *it, int base, unsigned a, bool barra, bool grassetto, float stretta)
+{
+	const uint32_t tc = barra ? g_th->bar_text : g_th->text_dim, sc = barra ? g_th->bar_sub : SUBTLE;
+	const uint32_t st[5] = {0, g_th->ok, g_th->standby, g_th->offline, g_th->offline}; /* accesa, a riposo, da registrare, non trovata */
+	const int ix = DW_XMB_X + 18, iy = base - 4 - (int)lroundf(2.0f * stretta); /* icona centrata sulle due righe di testo */
+	uig_icon(it->icon, (float)ix, (float)iy, 40, tc, a);
+	if (it->status > 0 && it->status < 5)
+		uig_icon(UIG_ICON_DISC, (float)(ix + UIG_IT_DOT_X), (float)(iy + UIG_IT_DOT_Y), 30, st[it->status], a);
+	fnt_face *ft = uig_font(grassetto ? UIG_F_TITLE_B : UIG_F_TITLE);
+	const char *nome = it->title;
+	char corto[sizeof(it->title) + 4];
+	if (stretta > 0.5f) { /* accanto all'ora: si ferma dove finisce la sua zona da toccare, prima del Wi-Fi */
+		dw_text_fit(corto, sizeof(corto), it->title, dw_lista_alto_fine(g_wifi_x) - DW_XMB_TESTO_X, menu_text_width, ft);
+		nome = corto;
+	}
+	uig_text(ft, DW_XMB_TESTO_X, base - 6 + (int)lroundf(9.0f * stretta), nome, tc, a);
+	if (stretta < 0.4f) {
+		g_glyph_plain = barra;
+		draw_hint(UIG_F_SUB, DW_XMB_TESTO_X, base + 16, it->sub, sc, (unsigned)lroundf((float)a * (1.0f - 2.5f * stretta)));
+		g_glyph_plain = false;
+	}
+}
+
+/* Menu come la PS3 (piano dell'interfaccia, sezione 3): la barra della voce scelta non si muove mai, scorrono le voci. Prima le
+ * righe fuori dalla barra (sotto, ritagliate fra la barra e la fascia; sopra la fila delle categorie, in trasparenza), poi la
+ * barra, poi dentro la barra le stesse righe nei suoi colori, con un solo ritaglio. */
 static void draw_xmb(void)
 {
-	fnt_face *fl = uig_font(UIG_F_LABEL), *ft = uig_font(UIG_F_TITLE), *ftb = uig_font(UIG_F_TITLE_B),
-	         *fsm = uig_font(UIG_F_SMALL);
+	fnt_face *fl = uig_font(UIG_F_LABEL);
 	/* categorie */
 	for (int i = 0; i < N_CATS; i++) {
-		float off = (float)i - V.cat_pos;
+		float off = (float)i - g_lista.cat_pos;
 		float near = clampf(1.0f - fabsf(off), 0.0f, 1.0f);
-		int size = (int)(ICON * (0.62f + 0.38f * near));
-		int cx = CAT_X + (int)(off * CAT_STEP) + (int)V.sx.p; /* + fine corsa elastico */
-		if (cx < -ICON || cx > UIG_W + ICON)
+		int size = (int)(DW_XMB_ICONA * (0.62f + 0.38f * near));
+		int cx = DW_XMB_CAT_X + (int)(off * DW_XMB_CAT_PASSO) + (int)g_lista.mx.p; /* + fine corsa elastico */
+		if (cx < -DW_XMB_ICONA || cx > UIG_W + DW_XMB_ICONA)
 			continue;
 		/* icone piene nel colore della categoria; quella scelta prende il colore del testo */
-		uig_icon(g_cat[i].icon, (float)cx, (float)CAT_Y, (float)size, uig_mix(cat_accent(i), WHITE, near), 255);
+		uig_icon(g_cat[i].icon, (float)cx, (float)DW_XMB_FILA, (float)size, uig_mix(cat_accent(i), WHITE, near), 255);
 		if (g_cat[i].pallino) /* lo stesso della voce; fuori dalla curva della D, in alto a destra */
-			uig_icon(UIG_ICON_DISC, (float)cx + 0.32f * (float)size, (float)CAT_Y - 0.32f * (float)size, 30, g_th->standby, 255);
+			uig_icon(UIG_ICON_DISC, (float)cx + 0.32f * (float)size, (float)DW_XMB_FILA - 0.32f * (float)size, 30, g_th->standby, 255);
 		if (near > 0.05f) {
-			int lw = uig_text_width(fl, g_cat[i].name), lx = cx - lw / 2, ly = CAT_Y + ICON / 2 + 34;
-			uig_text(fl, lx, ly, g_cat[i].name, WHITE, (unsigned)(255 * near));
-			uig_rect(lx, ly + 8, lw, 4, cat_accent(i), (unsigned)(255 * near)); /* tacca del colore della categoria */
+			int lw = uig_text_width(fl, g_cat[i].name), lx = cx - lw / 2;
+			uig_text(fl, lx, DW_XMB_NOME, g_cat[i].name, WHITE, (unsigned)(255 * near));
+			uig_tondo(lx, DW_XMB_NOME + 8, lw, 4, 2, cat_accent(i), (unsigned)(255 * near)); /* tacca del colore della categoria */
 		}
 	}
 	/* voci della categoria più vicina */
-	int ci = (int)lroundf(V.cat_pos);
-	ci = ci < 0 ? 0 : ci >= N_CATS ? N_CATS - 1 : ci;
-	float fade = clampf(1.0f - fabsf(V.cat_pos - (float)ci) * 2.0f, 0.0f, 1.0f);
+	float fade;
+	const int ci = dw_lista_cat_vista(&g_lista, &fade);
 	const category_t *c = &g_cat[ci];
-	float ipos = ci == V.cat ? V.item_pos : (float)V.item[ci];
-	float scroll = clampf(ipos - (ITEMS_VISIBLE - 1), 0.0f, (float)(c->n > ITEMS_VISIBLE ? c->n - ITEMS_VISIBLE : 0));
-	/* fine corsa elastico: in verticale si sposta la lista; in orizzontale solo la
-	 * riga delle categorie, la lista resta ferma */
-	int x = CAT_X - ICON / 2 + 6, oy = (int)V.sy.p;
-	if (fade > 0.01f && c->n > 0) {
-		int hb = ITEM_Y + (int)((ipos - scroll) * ITEM_STEP) + oy;
-		draw_select_bar(x - 22, hb - 34, ITEM_BAR_W, 56, cat_accent(ci), (unsigned)(255 * fade));
+	const unsigned a = (unsigned)(255 * fade);
+	if (a > 0 && c->n > 0) {
+		/* prima le voci sopra la fila, senza ritaglio; poi quelle sotto, con un ritaglio solo fra la barra e la fascia */
+		for (int sotto = 0; sotto < 2; sotto++) {
+			if (sotto)
+				uig_clip(0, DW_XMB_BARRA_Y, UIG_W, DW_XMB_FASCIA);
+			for (int j = 0; j < c->n; j++) {
+				dw_lista_riga r;
+				if (!dw_lista_posto(&g_lista, ci, j, g_th->sopra, &r) || r.sopra == (sotto != 0))
+					continue;
+				if (ci == g_lista.cat && g_lista.premuta == j) { /* il dito sopra una voce che non è quella scelta */
+					const bool alto = r.stretta > 0.5f;
+					uig_tondo(DW_XMB_BARRA_X, r.base - DW_XMB_SU + (alto ? 4 : 0),
+					          alto ? dw_lista_alto_fine(g_wifi_x) - DW_XMB_BARRA_X : DW_XMB_BARRA_W, alto ? 50 : DW_XMB_BARRA_H,
+					          DW_R_BARRA, g_th->bar, (unsigned)lroundf((float)a * 0.28f));
+				}
+				xmb_voce(&c->items[j], r.base, (unsigned)lroundf((float)a * r.vede), false, false, r.stretta);
+			}
+		}
+		uig_clip_off();
+		draw_select_bar(DW_XMB_BARRA_X, DW_XMB_BARRA_Y, DW_XMB_BARRA_W, DW_XMB_BARRA_H, cat_accent(ci), a);
+		/* dentro la barra i colori della barra: il cambio cade esatto sul bordo */
+		uig_clip(DW_XMB_BARRA_X + 6, DW_XMB_BARRA_Y, DW_XMB_BARRA_X + DW_XMB_BARRA_W, DW_XMB_BARRA_Y + DW_XMB_BARRA_H);
+		for (int j = 0; j < c->n; j++) {
+			int base;
+			if (dw_lista_in_barra(&g_lista, ci, j, &base))
+				xmb_voce(&c->items[j], base, a, true, fabsf((float)j - g_lista.pos[ci]) <= 0.5f, 0.0f);
+		}
+		uig_clip_off();
 	}
-	for (int j = 0; j < c->n; j++) {
-		int base = ITEM_Y + (int)(((float)j - scroll) * ITEM_STEP);
-		if (base < ITEM_Y - ITEM_STEP / 2 || base > UIG_H - 40)
-			continue;
-		base += oy;
-		float sel = clampf(1.0f - fabsf((float)j - ipos), 0.0f, 1.0f);
-		unsigned a = (unsigned)(255 * fade);
-		if (a == 0)
-			continue;
-		/* sulla barra (la voce più vicina alla selezione) testo e icona nei colori della barra:
-		 * cambiano di colpo, senza mezzi toni */
-		bool on_bar = sel > 0.5f;
-		uint32_t tc = on_bar ? g_th->bar_text : g_th->text_dim, sc = on_bar ? g_th->bar_sub : SUBTLE;
-		/* stato delle PS5: accesa, a riposo, da registrare, non trovata */
-		const uint32_t st[5] = {0, g_th->ok, g_th->standby, g_th->offline, g_th->offline};
-		int ix = x + 18, iy = base - 4; /* icona centrata sulle due righe di testo */
-		uig_icon(c->items[j].icon, (float)ix, (float)iy, 40, tc, a);
-		if (c->items[j].status > 0 && c->items[j].status < 5)
-			uig_icon(UIG_ICON_DISC, (float)(ix + UIG_IT_DOT_X), (float)(iy + UIG_IT_DOT_Y), 30, st[c->items[j].status], a);
-		uig_text(on_bar ? ftb : ft, x + 52, base - 6, c->items[j].title, tc, a);
-		g_glyph_plain = on_bar;
-		draw_hint(UIG_F_SUB, x + 52, base + 16, c->items[j].sub, sc, a);
-		g_glyph_plain = false;
-	}
-	(void)fsm;
-	uig_rect(0, UIG_H - 44, UIG_W, 44, g_th->bg.band, 255); /* la fascia copre la voce che sporge in basso */
+	uig_rect(0, DW_XMB_FASCIA, UIG_W, UIG_H - DW_XMB_FASCIA, g_th->bg.band, 255); /* la fascia copre la voce che sporge in basso */
 	/* suggerimenti sulla fascia in basso; con un popup in vista gli lasciano il posto
 	 * (dissolvenza con lo stesso andamento del popup, dal frame prima) */
 	unsigned ha = (unsigned)lroundf(230.0f * (1.0f - dw_ease_out(T.cur.centro ? 0.0f : toast_level())));
@@ -1617,7 +1648,7 @@ static void draw_xmb(void)
 	if (ha > 0)
 		draw_hint(UIG_F_SMALL, 48, UIG_H - 18, TXT(TX_MUOVI_O_TOCCO_SCEGLI), g_th->band_text, ha);
 	g_search_hint_x = -1; /* senza il suggerimento in vista niente tocco, neanche sul bordo */
-	if (V.cat == 0 && ha > 0) { /* a destra, sempre allo stesso posto: si tocca anche */
+	if (g_lista.cat == 0 && ha > 0) { /* a destra, sempre allo stesso posto: si tocca anche */
 		/* il posto non cambia quando comincia la ricerca: è quello della scritta più larga (dipende dalla lingua) */
 		const int h1 = hint_width(UIG_F_SMALL, TXT(TX_RICERCA_IN_CORSO)), h2 = hint_width(UIG_F_SMALL, TXT(TX_CERCA_LE_PS5));
 		int hx = UIG_W - 48 - (h1 > h2 ? h1 : h2);
@@ -1627,41 +1658,6 @@ static void draw_xmb(void)
 			g_search_hint_x = hx; /* coperto dal popup non si tocca */
 	}
 	g_on_band = false;
-}
-
-/* tocchi: sopra XMB_LIST_TOP le categorie, sotto le voci */
-#define XMB_LIST_TOP (ITEM_Y - 40)
-#define XMB_DRAG_H 90 /* px di trascinamento per una categoria */
-#define XMB_DRAG_V 44 /* px di trascinamento per una voce */
-
-/* il dito veloce accelera lo scorrimento: fattore 1 fino a 0,5 px/ms, poi
- * cresce fino a max a 2 px/ms */
-static float drag_speedup(float v, float max)
-{
-	float f = 1.0f + (v - 0.5f) / 1.5f * (max - 1.0f);
-	return f < 1.0f ? 1.0f : f > max ? max : f;
-}
-
-/* voce della categoria attuale sotto il punto (-1 = nessuna), con lo stesso
- * scorrimento del disegno; righe da base-34 a base+24 */
-static int xmb_item_at(int x, int y)
-{
-	if (y >= UIG_H - 44)
-		return -1; /* sulla fascia dei suggerimenti */
-	if ((int)lroundf(V.cat_pos) != V.cat)
-		return -1; /* a metà del passaggio fra due categorie */
-	const category_t *c = &g_cat[V.cat];
-	int lx = CAT_X - ICON / 2 + 6 - 22;
-	if (c->n == 0 || x < lx || x >= lx + ITEM_BAR_W)
-		return -1;
-	float scroll = clampf(V.item_pos - (ITEMS_VISIBLE - 1), 0.0f, (float)(c->n > ITEMS_VISIBLE ? c->n - ITEMS_VISIBLE : 0));
-	int j = (int)floorf((float)(y - (ITEM_Y - 34)) / ITEM_STEP + scroll);
-	if (j < 0 || j >= c->n)
-		return -1;
-	int base = ITEM_Y + (int)(((float)j - scroll) * ITEM_STEP);
-	if (base < ITEM_Y - ITEM_STEP / 2 || base > UIG_H - 40)
-		return -1; /* riga non disegnata */
-	return j;
 }
 
 /* colore e icona del tipo: verde dello stato "accesa", giallo degli avvisi, blu del logo */
@@ -1720,9 +1716,9 @@ static void toast_content(const toast_msg_t *m, int x, int y, int h, unsigned a)
 {
 	if (m->centro) {
 		uig_icon(toast_icon(m->kind), (float)(x + 30), (float)(y + h / 2), 30, toast_color(m->kind), a);
-		draw_hint(UIG_F_LABEL, x + 54, m->lines == 2 ? y + 41 : y + h / 2 + 8, m->l1, WHITE, a);
+		draw_hint(UIG_F_LABEL, x + 54, m->lines == 2 ? y + h / 2 - 7 : y + h / 2 + 8, m->l1, WHITE, a);
 		if (m->lines == 2)
-			draw_hint(UIG_F_LABEL, x + 54, y + 71, m->l2, WHITE, a);
+			draw_hint(UIG_F_LABEL, x + 54, y + h / 2 + 23, m->l2, WHITE, a);
 		return;
 	}
 	uig_icon(toast_icon(m->kind), (float)(x + 24), (float)(y + h / 2), 30, toast_color(m->kind), a);
@@ -1768,16 +1764,18 @@ static void draw_toast(int x0, int x1)
 		return;
 	}
 	const bool centro = T.cur.centro;
-	int w = T.cur.tw + toast_pad(&T.cur), h = T.cur.lines == 2 ? (centro ? TOAST_C_H2 : TOAST_H2) : centro ? TOAST_C_H : TOAST_H;
+	/* al centro copre voci intere, mai a metà, ed è largo almeno quanto la barra (piano dell'interfaccia, sezione 6) */
+	const dw_rett mr = dw_msg_rett(T.cur.lines, T.cur.tw);
+	int w = centro ? mr.w : T.cur.tw + toast_pad(&T.cur), h = centro ? mr.h : T.cur.lines == 2 ? TOAST_H2 : TOAST_H;
 	if (T.anim.swap) {
 		w = T.old_w + (int)lroundf((float)(w - T.old_w) * f.morph);
 		h = T.old_h + (int)lroundf((float)(h - T.old_h) * f.morph);
 	}
+	const int base = centro ? mr.y + mr.h : UIG_H - TOAST_GAP; /* bordo d'appoggio: il popup sale da qui */
 	if (centro) {
-		x0 = 0;
-		x1 = UIG_W;
+		x0 = DW_XMB_BARRA_X;
+		x1 = DW_XMB_BARRA_X + DW_XMB_BARRA_W;
 	}
-	const int base = centro ? (UIG_H + h) / 2 : UIG_H - TOAST_GAP; /* bordo d'appoggio: il popup sale da qui */
 	int x = (x0 + x1 - w) / 2, y = base - h + (int)lroundf((1.0f - f.vis) * TOAST_RISE);
 	if (x + w > UIG_W - 8)
 		x = UIG_W - 8 - w;
@@ -1786,25 +1784,30 @@ static void draw_toast(int x0, int x1)
 	unsigned a = (unsigned)lroundf(255.0f * f.vis);
 	/* solo dentro il pannello e sopra il bordo d'appoggio: sale da lì, e un testo vecchio
 	 * più lungo non esce dal pannello che si stringe */
-	uig_clip(x, y, x + w, base);
-	uig_rect(x, y, w, h, g_th->panel, a);
 	/* striscia, icona e testo: nel cambio quelli vecchi sfumano, poi compaiono i nuovi (i
-	 * colori dei tipi non si mescolano: fra blu e giallo verrebbe un verde spento) */
-	if (T.anim.swap && f.old_a > 0.0f) {
-		unsigned ao = (unsigned)lroundf((float)a * f.old_a);
-		uig_rect(x, y, 4, h, toast_color(T.old.kind), ao);
-		toast_content(&T.old, x, y, h, ao);
-	}
-	if (f.new_a > 0.0f) {
-		unsigned an = (unsigned)lroundf((float)a * f.new_a);
-		uig_rect(x, y, 4, h, toast_color(T.cur.kind), an);
-		toast_content(&T.cur, x, y, h, an);
+	 * colori dei tipi non si mescolano: fra blu e giallo verrebbe un verde spento). La striscia è la stessa forma arrotondata
+	 * ritagliata ai primi px: segue la curva */
+	const int sw = centro ? 6 : 4;
+	uig_clip(x, y, x + w, base);
+	uig_tondo(x, y, w, h, DW_R_BARRA, g_th->panel, a);
+	for (int k = 0; k < 2; k++) {
+		const bool vecchio = k == 0;
+		const float va = vecchio ? (T.anim.swap ? f.old_a : 0.0f) : f.new_a;
+		if (va <= 0.0f)
+			continue;
+		const unsigned av = (unsigned)lroundf((float)a * va);
+		uig_clip(x, y, x + sw, base);
+		uig_tondo(x, y, w, h, DW_R_BARRA, toast_color(vecchio ? T.old.kind : T.cur.kind), av);
+		uig_clip(x, y, x + w, base);
+		toast_content(vecchio ? &T.old : &T.cur, x, y, h, av);
 	}
 	uig_clip_off();
 	T.level = f.level;
 	T.level_ms = now;
 	T.last_old_a = T.anim.swap ? f.old_a : 0.0f;
 	T.last_new_a = f.new_a;
+	T.last_x = x;
+	T.last_y = y;
 	T.last_w = w;
 	T.last_h = h;
 }
@@ -1824,12 +1827,13 @@ static bool toast_rimanda(void)
 	return true;
 }
 
-/* Il punto è sul messaggio al centro? Sotto ci sono le voci del menu: un tocco lì chiude il messaggio. */
-static bool toast_centro_sotto(int x, int y)
+/* Zona del messaggio al centro in vista (w = 0: non c'è). Sotto ci sono le voci del menu: un tocco lì chiude il messaggio,
+ * anche accanto, dove la voce coperta non si vede (dw_msg_zona). */
+static dw_rett toast_centro_zona(void)
 {
-	int tx = (UIG_W - T.last_w) / 2, ty = (UIG_H - T.last_h) / 2;
-	return T.cur.text[0] && T.cur.centro && T.shown_ms && toast_level() > 0.0f && x >= tx && x < tx + T.last_w &&
-	       y >= ty && y < ty + T.last_h;
+	if (!T.cur.text[0] || !T.cur.centro || !T.shown_ms || toast_level() <= 0.0f)
+		return (dw_rett){0, 0, 0, 0};
+	return dw_msg_zona((dw_rett){T.last_x, T.last_y, T.last_w, T.last_h});
 }
 
 static void toast_centro_chiudi(void)
@@ -1850,24 +1854,21 @@ static void toast_centro_basta(void)
 
 static void draw_button(int bx, int by, int bw, int bh, int icon, const char *label, bool pressed);
 
-/* riquadro al centro con titolo, riga e pulsante O (Annulla, NULL = senza), da premere o toccare */
-#define CDLG_W 560
-#define CDLG_H 196
-#define CDLG_BW 220
-#define CDLG_BH 44
-#define CDLG_BX ((UIG_W - CDLG_BW) / 2)
-#define CDLG_BY ((UIG_H - CDLG_H) / 2 + CDLG_H - CDLG_BH - 18)
+/* riquadro al centro con titolo, riga e pulsante O (Annulla, NULL = senza), da premere o toccare (DW_FIN_ATTESA) */
 static bool g_cancel_pressed; /* dito sul pulsante */
 
 static void draw_dialog(const char *title, const char *line, const char *cancel)
 {
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
-	int w = CDLG_W, h = CDLG_H, x = (UIG_W - w) / 2, y = (UIG_H - h) / 2;
-	draw_window(x, y, w, h);
-	uig_text(fb, x + (w - uig_text_width(fb, title)) / 2, y + 62, title, WHITE, 255);
-	uig_text(fs, x + (w - uig_text_width(fs, line)) / 2, y + 102, line, SUBTLE, 230);
-	if (cancel)
-		draw_button(CDLG_BX, CDLG_BY, CDLG_BW, CDLG_BH, UIG_ICON_BTN_CIRCLE, cancel, g_cancel_pressed);
+	const dw_rett r = dw_fin_rett(DW_FIN_ATTESA);
+	const dw_fin_mis *m = &DW_FIN[DW_FIN_ATTESA];
+	draw_window(r.x, r.y, r.w, r.h);
+	uig_text(fb, r.x + (r.w - uig_text_width(fb, title)) / 2, r.y + m->titolo, title, WHITE, 255);
+	uig_text(fs, r.x + (r.w - uig_text_width(fs, line)) / 2, r.y + m->riga1, line, SUBTLE, 230);
+	if (cancel) {
+		const dw_rett b = dw_fin_pulsante(DW_FIN_ATTESA, 1, 0);
+		draw_button(b.x, b.y, b.w, b.h, UIG_ICON_BTN_CIRCLE, cancel, g_cancel_pressed);
+	}
 }
 
 /* Schermata di blocco: orologio, data, batteria; X tre volte o tre tocchi
@@ -1898,7 +1899,7 @@ static void overlay_lock(void *arg)
 	const uint32_t dot[3] = {g_th->accent[2], g_th->accent[3], g_th->accent[0]};
 	int cx = UIG_W / 2 - 36;
 	for (int i = 0; i < 3; i++)
-		uig_rect(cx + i * 30, 352, 12, 12, dot[i], i < (int)V.lock_taps ? 255 : 70);
+		uig_tondo(cx + i * 30, 352, 12, 12, DW_R_QUAD, dot[i], i < (int)V.lock_taps ? 255 : 70);
 	const char *hint = TXT(TX_PREMI_TRE_VOLTE_O_TOCCA_LO);
 	(void)fs;
 	draw_hint(UIG_F_SUB, (UIG_W - hint_width(UIG_F_SUB, hint)) / 2, 450, hint, WHITE, 160);
@@ -1919,14 +1920,56 @@ typedef struct {
 	bool on_bar;        /* menu in gioco: la pressione è caduta sui segmenti di una barra */
 } touch_t;
 
+#if DW_STRUMENTI
+/* Dito finto dal PC, per provare il tocco senza mani: "provadito X Y [MS]" appoggia il dito in X,Y per MS ms (60 di serie) e
+ * lo solleva; "provatrascina X0 Y0 X1 Y1 MS" lo fa scorrere da un punto all'altro in MS ms e poi lo solleva. Intanto il
+ * pannello vero non conta. In gioco arriva solo al menu Start+Select. */
+static struct {
+	bool c_e, visto;
+	uint64_t t0;
+	unsigned ms;
+	int x0, y0, x1, y1;
+} g_dito_finto;
+#endif
+
 static bool touch_read(int *x, int *y)
 {
+#if DW_STRUMENTI
+	if (g_dito_finto.c_e) {
+		const uint64_t t = dw_time_ms() - g_dito_finto.t0;
+		const bool ultimo = t > g_dito_finto.ms;
+		if (ultimo && g_dito_finto.visto) { /* sollevato */
+			g_dito_finto.c_e = false;
+			return false;
+		}
+		/* un dito più breve di un giro si vede lo stesso, una volta, dov'è arrivato */
+		const int k = ultimo || !g_dito_finto.ms ? 1000 : (int)(t * 1000 / g_dito_finto.ms);
+		*x = g_dito_finto.x0 + (g_dito_finto.x1 - g_dito_finto.x0) * k / 1000;
+		*y = g_dito_finto.y0 + (g_dito_finto.y1 - g_dito_finto.y0) * k / 1000;
+		g_dito_finto.visto = g_dito_finto.visto || ultimo;
+		return true;
+	}
+#endif
 	SceTouchData td;
 	if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &td, 1) <= 0 || td.reportNum == 0)
 		return false;
 	*x = td.report[0].x / 2;
 	*y = td.report[0].y / 2;
 	return true;
+}
+
+/* Un tocco nel punto dove un tocco ha appena aperto una voce (entro 1,2 s): in una finestra appena aperta non preme il pulsante
+ * finito lì sotto, se no due tocchi su "Riavvia la PSVITA" la riavvierebbero */
+static bool tocco_ripetuto(const touch_t *t)
+{
+	return dw_lista_tocco_ripetuto(&g_lista, (uint32_t)dw_time_ms(), t->x0, t->y0);
+}
+
+/* il dito appoggiato adesso non vale per il menu finché non si solleva (dopo una finestra, uno sblocco...) */
+static void lista_dito_via(void)
+{
+	int x = 0, y = 0;
+	dw_lista_dito_via(&g_lista, touch_read(&x, &y));
 }
 
 /* il dito appoggiato adesso non conta finché non si solleva */
@@ -1995,12 +2038,37 @@ static void lock_input(unsigned pressed)
 	if (pressed & SCE_CTRL_CROSS)
 		lock_tap();
 	static bool was_down;
-	SceTouchData td;
-	bool down = sceTouchPeek(SCE_TOUCH_PORT_FRONT, &td, 1) > 0 && td.reportNum > 0;
+	int tx = 0, ty = 0;
+	bool down = touch_read(&tx, &ty);
 	if (down && !was_down)
 		lock_tap();
 	was_down = down;
 }
+
+#if DW_STRUMENTI
+/* Comandi dal PC che valgono dovunque, anche con una finestra aperta: dito finto e nome di rete finto. Al posto di
+ * dwl_take_command: questi li esegue e li consuma (cmd vuoto, false), gli altri li passa a chi chiama. */
+static bool comando_pc(char *cmd, size_t cap)
+{
+	while (dwl_take_command(cmd, cap)) {
+		int a[4];
+		unsigned ms = 60;
+		if (strncmp(cmd, "provadito ", 10) == 0 && sscanf(cmd + 10, "%d %d %u", &a[0], &a[1], &ms) >= 2) {
+			g_dito_finto = (__typeof__(g_dito_finto)){true, false, dw_time_ms(), ms > 10000 ? 10000 : ms, a[0], a[1], a[0], a[1]};
+		} else if (strncmp(cmd, "provatrascina ", 14) == 0 && sscanf(cmd + 14, "%d %d %d %d %u", &a[0], &a[1], &a[2], &a[3], &ms) == 5) {
+			g_dito_finto = (__typeof__(g_dito_finto)){true, false, dw_time_ms(), ms > 10000 ? 10000 : ms, a[0], a[1], a[2], a[3]};
+		} else if (strcmp(cmd, "retefinta") == 0 || strncmp(cmd, "retefinta ", 10) == 0) {
+			dw_strlcpy(g_rete_finta, cmd[9] ? cmd + 10 : "", sizeof(g_rete_finta));
+			net_name_refresh(V.net_state);
+		} else {
+			return true;
+		}
+		log_done(cmd);
+	}
+	cmd[0] = '\0';
+	return false;
+}
+#endif
 
 /* Risveglio dallo standby: il segnale ufficiale del sistema (callback di
  * scePowerRegisterCallback, SCE_POWER_CB_SYSTEM_RESUME). Un confronto fra
@@ -2026,6 +2094,9 @@ static volatile unsigned g_resume_n; /* risvegli dal riposo: le finestre aperte 
 static volatile unsigned g_suspend_n;
 static volatile bool g_lock_pending;
 static volatile bool g_sospesa; /* dall'annuncio dello standby al risveglio (cb_suspended) */
+/* Schermo nero allo standby (power_cb), per il registro: quando l'avviso è arrivato, ora dell'orologio */
+static volatile bool g_standby_nero;
+static SceDateTime g_standby_ora;
 /* Wi-Fi dopo il risveglio (wifi_giudizio): quando, e se da allora lo si è visto non collegato. Senza
  * risvegli il "collegato" del sistema è vero. */
 static volatile uint64_t g_sveglia_ms;
@@ -2076,6 +2147,20 @@ static int power_cb(int notify_id, int notify_count, int power_info, void *user)
 		g_suspend_n++;
 		g_lock_pending = true;
 		g_sospesa = true;
+		/* Schermo nero subito: se no al risveglio si vede per un attimo quello che c'era prima dello standby (una finestra, il
+		 * menu), anche se la schermata di blocco era già stata disegnata (provato sulla Slim il 2026-12-15). Tre volte, a ogni
+		 * vblank: vita2d tiene in coda fino a due immagini, che la coda dello schermo mostrerebbe al vblank dopo. Il primo frame()
+		 * dopo il risveglio rimette l'immagine, con la schermata di blocco (piano dell'interfaccia, sezione 8). Mai in partita,
+		 * dove lo schermo è del decoder, né nel passaggio a Dreamware Update, dove deve restare l'immagine di dwi_fondo. */
+		if (!g_streaming && !g_quit) {
+			sceRtcGetCurrentClockLocalTime(&g_standby_ora);
+			g_standby_nero = true;
+			for (int v = 0; v < 3; v++) {
+				sceDisplaySetFrameBuf(NULL, SCE_DISPLAY_SETBUF_IMMEDIATE);
+				if (v < 2)
+					sceDisplayWaitVblankStart();
+			}
+		}
 	}
 	if ((power_info & (SCE_POWER_CB_APP_RESUME | SCE_POWER_CB_SYSTEM_RESUME)) && standby) {
 		standby = false;
@@ -2173,6 +2258,11 @@ static void lock_on_resume(void)
 	/* "già su": messa da frame() allo standby (il caso normale); se no la si mette qui (riserva) */
 	DW_LOGI("ui: risveglio dallo standby (0x%08x, ora %s): schermata di blocco%s", (unsigned)g_resume_info, hms,
 	        V.lock ? " (già su)" : "");
+	if (g_standby_nero) {
+		g_standby_nero = false;
+		DW_LOGI("ui: schermo nero allo standby, alle %02u:%02u:%02u.%03u", g_standby_ora.hour, g_standby_ora.minute, g_standby_ora.second,
+		        (unsigned)(g_standby_ora.microsecond / 1000) % 1000);
+	}
 #if DW_STRUMENTI
 	/* registro dal PC (solo sviluppo): nello standby il thread del server era fermo e non ha visto
 	 * il Wi-Fi caduto, la porta 9960 accettava i PC senza mandare niente; la si riapre */
@@ -2242,6 +2332,14 @@ static void draw_toast_menu(void);
 static void frame(void (*overlay)(void *), void *arg)
 {
 	dwdia_battito(++g_ui_frames);
+	{ /* il menu va al suo posto anche dietro una finestra (prima restava a metà strada) */
+		if (overlay) /* anche una finestra arrivata da sola mentre il dito tirava la lista: il dito ora è suo */
+			dw_lista_dito_via(&g_lista, true);
+		static uint64_t prima_us;
+		const uint64_t ora_us = dw_time_us();
+		dw_lista_muovi(&g_lista, prima_us ? clampf((float)(ora_us - prima_us) / 1e6f, 0.0f, 0.1f) : 0.0f);
+		prima_us = ora_us;
+	}
 	bool fresh_lock = lock_take_pending();
 	float t = (float)(dw_time_us() - V.t0) / 1e6f;
 	uig_begin(t, S.animated);
@@ -2289,24 +2387,6 @@ typedef struct {
 	bool single;     /* un solo pulsante (yes, al centro): X e O chiudono tutti e due */
 } dialog4_t;
 
-#define DLG_W 640
-#define DLG_H 236
-#define DLG_X ((UIG_W - DLG_W) / 2)
-#define DLG_Y ((UIG_H - DLG_H) / 2)
-#define DLG_BW 250 /* pulsanti */
-#define DLG_BH 44
-#define DLG_BY (DLG_Y + DLG_H - DLG_BH - 18)
-#define DLG_BX_YES (UIG_W / 2 - 12 - DLG_BW)
-#define DLG_BX_NO (UIG_W / 2 + 12)
-/* con tre pulsanti: X, triangolo, O */
-#define DLG_BW3 180
-#define DLG3_X(i) ((UIG_W - 3 * DLG_BW3 - 2 * 16) / 2 + (i) * (DLG_BW3 + 16))
-/* riga della casella da spuntare (zona del tocco) */
-#define DLG_CK_X (DLG_X + 40)
-#define DLG_CK_W (DLG_W - 80)
-#define DLG_CK_Y (DLG_Y + 116)
-#define DLG_CK_H 40
-
 #define BTN_SPENTO 120 /* simbolo e scritta di un pulsante che adesso non risponde; il fondo resta pieno */
 
 /* pulsante a pillola con il simbolo del tasto (UIG_ICON_BTN_*) e la scritta; a = quanto si vedono (255 di solito) */
@@ -2319,7 +2399,7 @@ static void draw_button_a(int bx, int by, int bw, int bh, int icon, const char *
 	              : icon == UIG_ICON_BTN_TRIANGLE ? g[2]
 	              : icon == UIG_ICON_BTN_SQUARE ? g[3]
 	                                            : g_th->button_text;
-	uig_panel(bx, by, bw, bh, pressed ? ic : g_th->button, 255); /* pieno; premuto: del colore del suo tasto */
+	uig_tondo(bx, by, bw, bh, DW_R_PULS, pressed ? ic : g_th->button, 255); /* pieno; premuto: del colore del suo tasto */
 	int kw = 18, lw = uig_text_width(fs, label), gap = 10;
 	int tx = bx + (bw - kw - gap - lw) / 2;
 	uig_icon(icon, (float)(tx + kw / 2), (float)(by + bh / 2), 30, pressed ? GFX_RGB(30, 31, 33) : ic, a);
@@ -2331,16 +2411,47 @@ static void draw_button(int bx, int by, int bw, int bh, int icon, const char *la
 	draw_button_a(bx, by, bw, bh, icon, label, pressed, 255);
 }
 
-static int g_dlg_pressed; /* pulsante sotto il dito: 1 = sì, 2 = no */
+static int g_dlg_pressed; /* pulsante sotto il dito: 1 = X, 2 = O, 3 = triangolo */
+
+/* Pulsanti delle finestre da sinistra: uno (X), due (X, O) o tre (X, triangolo, O). Codice del pulsante i di n */
+static int dlg_codice(int n, int i)
+{
+	return i < 0 ? 0 : i == 0 ? 1 : n == 3 && i == 1 ? 3 : 2;
+}
+
+/* pulsante della finestra fin sotto il punto: 1 = X, 2 = O, 3 = triangolo, 0 = nessuno */
+static int dlg_pulsante_a(int fin, int n, int x, int y)
+{
+	return dlg_codice(n, dw_fin_pulsante_a(fin, n, x, y));
+}
+
+static void dlg_pulsanti(int fin, int n, const char *const testo[3], int premuto, unsigned a0)
+{
+	for (int i = 0; i < n; i++) {
+		const int k = dlg_codice(n, i);
+		const dw_rett b = dw_fin_pulsante(fin, n, i);
+		draw_button_a(b.x, b.y, b.w, b.h, k == 1 ? UIG_ICON_BTN_CROSS : k == 3 ? UIG_ICON_BTN_TRIANGLE : UIG_ICON_BTN_CIRCLE, testo[i],
+		              premuto == k, i == 0 ? a0 : 255);
+	}
+}
+
+/* zone per finestra_ciclo, una per forma */
+static int dialog_button_at1(int x, int y) { return dlg_pulsante_a(DW_FIN_NORMALE, 1, x, y); }
+static int dialog_button_at(int x, int y) { return dlg_pulsante_a(DW_FIN_NORMALE, 2, x, y); }
+static int dialog_button_at3(int x, int y) { return dlg_pulsante_a(DW_FIN_NORMALE, 3, x, y); }
+static int dialog_casella_at(int x, int y) { return dlg_pulsante_a(DW_FIN_CASELLA, 2, x, y); }
 
 static void overlay_dialog4(void *arg)
 {
 	const dialog4_t *d = (const dialog4_t *)arg;
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
-	int w = DLG_W, h = DLG_H, x = DLG_X, y = DLG_Y;
+	const int fin = d->check ? DW_FIN_CASELLA : DW_FIN_NORMALE;
+	const dw_rett r = dw_fin_rett(fin);
+	const dw_fin_mis *m = &DW_FIN[fin];
+	const int w = r.w, h = r.h, x = r.x, y = r.y;
 	draw_window(x, y, w, h);
-	uig_text(fb, x + (w - uig_text_width(fb, d->title)) / 2, y + 60, d->title, WHITE, 255);
-	uig_text(fs, x + (w - uig_text_width(fs, d->l1)) / 2, y + 100, d->l1, SUBTLE, 235);
+	uig_text(fb, x + (w - uig_text_width(fb, d->title)) / 2, y + m->titolo, d->title, WHITE, 255);
+	uig_text(fs, x + (w - uig_text_width(fs, d->l1)) / 2, y + m->riga1, d->l1, SUBTLE, 235);
 	if (d->check) {
 		/* casella e testo, poi più tenue il tasto che la cambia (o il tocco sulla riga) */
 		char row[128];
@@ -2348,22 +2459,21 @@ static void overlay_dialog4(void *arg)
 		const char *key = TXT(TX_CAMBIA);
 		int rw = hint_width(UIG_F_SUB, row), kw = hint_width(UIG_F_SMALL, key), gap = 28;
 		int rx = x + (w - rw - gap - kw) / 2;
-		draw_hint(UIG_F_SUB, rx, DLG_CK_Y + 26, row, WHITE, 235);
-		draw_hint(UIG_F_SMALL, rx + rw + gap, DLG_CK_Y + 26, key, WHITE, 140);
+		draw_hint(UIG_F_SUB, rx, y + DW_CASELLA_RIGA, row, WHITE, 235);
+		draw_hint(UIG_F_SMALL, rx + rw + gap, y + DW_CASELLA_RIGA, key, WHITE, 140);
 	} else if (d->l2) {
-		uig_text(fs, x + (w - uig_text_width(fs, d->l2)) / 2, y + 128, d->l2, SUBTLE, 235);
+		uig_text(fs, x + (w - uig_text_width(fs, d->l2)) / 2, y + m->riga2, d->l2, SUBTLE, 235);
 	}
+	const char *no = d->no ? d->no : TXT(TX_ANNULLA);
 	if (d->yes && d->single) {
-		draw_button((UIG_W - DLG_BW) / 2, DLG_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CROSS, d->yes, g_dlg_pressed == 1);
+		const char *const t[3] = {d->yes};
+		dlg_pulsanti(fin, 1, t, g_dlg_pressed, 255);
 	} else if (d->yes && d->alt) {
-		draw_button(DLG3_X(0), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_CROSS, d->yes, g_dlg_pressed == 1);
-		draw_button(DLG3_X(1), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_TRIANGLE, d->alt, g_dlg_pressed == 3);
-		draw_button(DLG3_X(2), DLG_BY, DLG_BW3, DLG_BH, UIG_ICON_BTN_CIRCLE, d->no ? d->no : TXT(TX_ANNULLA),
-		            g_dlg_pressed == 2);
+		const char *const t[3] = {d->yes, d->alt, no};
+		dlg_pulsanti(fin, 3, t, g_dlg_pressed, 255);
 	} else if (d->yes) {
-		draw_button(DLG_BX_YES, DLG_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CROSS, d->yes, g_dlg_pressed == 1);
-		draw_button(DLG_BX_NO, DLG_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CIRCLE, d->no ? d->no : TXT(TX_ANNULLA),
-		            g_dlg_pressed == 2);
+		const char *const t[3] = {d->yes, no};
+		dlg_pulsanti(fin, 2, t, g_dlg_pressed, 255);
 	} else if (d->hint) {
 		uig_text(fs, x + (w - uig_text_width(fs, d->hint)) / 2, y + h - 30, d->hint, WHITE, 150);
 	}
@@ -2433,9 +2543,9 @@ static struct {
 	bool persa, dietro;
 } G;
 
-/* pulsante Annulla della finestra di connessione in vista (zona del tocco): quella in casa
- * (draw_dialog) o quella via Internet, più alta */
-static int g_cb_x = CDLG_BX, g_cb_y = CDLG_BY, g_cb_w = CDLG_BW, g_cb_h = CDLG_BH;
+/* finestra di connessione in vista, per la zona del pulsante Annulla: quella in casa (draw_dialog) o quella via Internet,
+ * più alta */
+static int g_cb_fin = DW_FIN_ATTESA;
 
 /* batteria: percentuale (-1 se non letta), in carica, minuti stimati (<= 0 = non noti) */
 static int battery_read(bool *charging, int *mins)
@@ -2471,10 +2581,7 @@ static void overlay_connecting(void *arg)
 	else
 		snprintf(line, sizeof(line), "%s%s", secs < 3 ? TXT(TX_COLLEGAMENTO_IN_CORSO) : TXT(TX_ACCENSIONE_DELLA_CONSOLE_IN),
 		         dots[(dw_time_ms() / 400) % 4]);
-	g_cb_x = CDLG_BX;
-	g_cb_y = CDLG_BY;
-	g_cb_w = CDLG_BW;
-	g_cb_h = CDLG_BH;
+	g_cb_fin = DW_FIN_ATTESA;
 	draw_dialog(title, line, TXT(TX_ANNULLA));
 }
 
@@ -2496,42 +2603,37 @@ static int psn_step_of(int phase)
 	}
 }
 
-#define PDLG_W 600
-#define PDLG_H 360
-#define PDLG_X ((UIG_W - PDLG_W) / 2)
-#define PDLG_Y ((UIG_H - PDLG_H) / 2)
-
 static void overlay_connecting_psn(void *arg)
 {
 	(void)arg;
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
-	int x = PDLG_X, y = PDLG_Y, w = PDLG_W, h = PDLG_H;
-	draw_window(x, y, w, h);
+	const dw_rett r = dw_fin_rett(DW_FIN_INTERNET);
+	const dw_fin_mis *m = &DW_FIN[DW_FIN_INTERNET];
+	const int x = r.x, y = r.y, w = r.w;
+	draw_window(r.x, r.y, r.w, r.h);
 	char title[96], line[96];
 	dwt_componi(title, sizeof(title), TXT(TX_CONNESSIONE_A), (dwt_valori){.s = {G.name ? G.name : "PS5"}});
-	uig_text(fb, x + (w - uig_text_width(fb, title)) / 2, y + 58, title, WHITE, 255);
+	uig_text(fb, x + (w - uig_text_width(fb, title)) / 2, y + m->titolo, title, WHITE, 255);
 	unsigned secs = (unsigned)((dw_time_ms() - G.t0) / 1000);
 	dwt_componi(line, sizeof(line), TXT(TX_VIA_INTERNET_S_DI_SOLITO_CIRCA), (dwt_valori){.n = {(int)secs}});
-	uig_text(fs, x + (w - uig_text_width(fs, line)) / 2, y + 94, line, SUBTLE, 235);
+	uig_text(fs, x + (w - uig_text_width(fs, line)) / 2, y + m->riga1, line, SUBTLE, 235);
 	/* le fasi: fatte con la spunta, quella in corso piena con i puntini, le altre tenui */
 	static const char *dots[4] = {"", ".", "..", "..."};
-	int cur = psn_step_of(G.psn_phase), lx = x + 150;
+	int cur = psn_step_of(G.psn_phase), lx = x + 170;
 	for (int i = 0; i < 4; i++) {
 		char row[96];
 		snprintf(row, sizeof(row), "%s  %s%s", i < cur ? "{V}" : "{v}", TXT(k_psn_steps[i]),
 		         i == cur ? dots[(dw_time_ms() / 400) % 4] : "");
-		draw_hint(UIG_F_SUB, lx, y + 140 + i * 34, row, i == cur ? WHITE : SUBTLE, i <= cur ? 255 : 120);
+		draw_hint(UIG_F_SUB, lx, y + DW_FASI_Y + i * DW_FASI_PASSO, row, i == cur ? WHITE : SUBTLE, i <= cur ? 255 : 120);
 	}
 	/* secondo comando di avvio (la PS5 non è entrata in 30 s): una riga sotto le fasi,
 	 * allineata ai loro testi, finché la PS5 non risponde */
 	if (G.psn_phase == DW_PSNC_PH_WAKE_AGAIN)
-		uig_text(fs, lx + hint_width(UIG_F_SUB, "{v}  "), y + 140 + 4 * 34, TXT(TX_LA_PS5_NON_RISPONDE_ANCORA),
+		uig_text(fs, lx + hint_width(UIG_F_SUB, "{v}  "), y + DW_FASI_Y + 4 * DW_FASI_PASSO, TXT(TX_LA_PS5_NON_RISPONDE_ANCORA),
 		         g_th->warn_text, 255);
-	g_cb_w = CDLG_BW;
-	g_cb_h = CDLG_BH;
-	g_cb_x = (UIG_W - g_cb_w) / 2;
-	g_cb_y = y + h - g_cb_h - 18;
-	draw_button(g_cb_x, g_cb_y, g_cb_w, g_cb_h, UIG_ICON_BTN_CIRCLE, TXT(TX_ANNULLA), g_cancel_pressed);
+	g_cb_fin = DW_FIN_INTERNET;
+	const dw_rett b = dw_fin_pulsante(DW_FIN_INTERNET, 1, 0);
+	draw_button(b.x, b.y, b.w, b.h, UIG_ICON_BTN_CIRCLE, TXT(TX_ANNULLA), g_cancel_pressed);
 }
 
 /* chiusura del collegamento via Internet (di solito sotto 1 s, non interrompibile) */
@@ -2583,14 +2685,15 @@ static void connecting_input(void)
 		g_cancel_pressed = false;
 	} else {
 		int ev = touch_update(&G.touch);
-		if (ev == TG_PRESS && dw_time_ms() - G.t0 < 350) {
+		if (ev == TG_PRESS && (dw_time_ms() - G.t0 < 350 || tocco_ripetuto(&G.touch))) {
 			G.touch.ignore = true;
 			ev = TG_NONE;
 		}
-		bool on = in_rect(G.touch.x, G.touch.y, g_cb_x, g_cb_y - 6, g_cb_w, g_cb_h + 12);
+		const dw_rett zb = dw_fin_pulsante_zona(g_cb_fin, 1, 0);
+		bool on = dw_dentro(zb, G.touch.x, G.touch.y);
 		g_cancel_pressed = G.touch.down && !G.touch.ignore && on;
 		if ((ev == TG_TAP || ev == TG_END) && on &&
-		    in_rect(G.touch.x0, G.touch.y0, g_cb_x, g_cb_y - 6, g_cb_w, g_cb_h + 12))
+		    dw_dentro(zb, G.touch.x0, G.touch.y0))
 			cancel = true;
 	}
 	if (cancel && !G.cancel) {
@@ -2900,7 +3003,7 @@ static void audio_mode_cmd(const char *cmd)
 static void game_command(void)
 {
 	char cmd[128];
-	if (!dwl_take_command(cmd, sizeof(cmd)))
+	if (!comando_pc(cmd, sizeof(cmd)))
 		return;
 	/* tap/hold/double provano il tasto PS: quello vero se c'è il plugin */
 	const unsigned combo = g_ps_ingame ? DW_CTRL_PS : SCE_CTRL_START | SCE_CTRL_SELECT;
@@ -2980,7 +3083,7 @@ static struct {
 	uint64_t closing_until;
 	int sel, frames;
 	float sel_pos;
-	spring_t sp; /* fine corsa elastico del riquadro di selezione */
+	dw_molla sp; /* fine corsa elastico del riquadro di selezione */
 	unsigned prev, prev_dirs, last_vcount;
 	uint64_t next_repeat, t_last_us;
 	void *fb[4];
@@ -3011,16 +3114,17 @@ static float g_meter_fake_noise = MIC_FAKE_NOISE_DB;
 #endif
 
 /* geometria del menu (disegno e tocchi) */
-#define MENU_PX 56
-#define MENU_PY 14 /* centrato in altezza: (544 - MENU_PH) / 2 */
-#define MENU_PW 470
-#define MENU_PH 516 /* 7 voci da 54 px (i suoni dei menu solo nell'XMB) */
-#define MENU_Y0 (MENU_PY + 116) /* riga della prima voce */
-#define MENU_STEP 54 /* una riga per voce: il riquadro di selezione la copre tutta */
-#define MENU_SEL_UP 29 /* riquadro di selezione da base - 29 a base + 25 */
-#define MENU_SEL_H 54
-#define MENU_BAR_X (MENU_PX + 36) /* barre a 10 segmenti da 20 px + 4 */
-#define MENU_SEG 24
+/* le misure sono in dw/misure.h: 7 voci da 60 px (6,9 mm), il nome della PS5 a destra del titolo */
+#define MENU_PX DW_GIOCO_X
+#define MENU_PY DW_GIOCO_Y
+#define MENU_PW DW_GIOCO_W
+#define MENU_PH DW_GIOCO_H
+#define MENU_Y0 DW_GIOCO_RIGA /* riga della prima voce */
+#define MENU_STEP DW_GIOCO_PASSO /* una riga per voce: il riquadro di selezione la copre tutta */
+#define MENU_SEL_UP DW_GIOCO_SU
+#define MENU_SEL_H DW_GIOCO_PASSO
+#define MENU_BAR_X DW_GIOCO_BARRA_X /* barre a 10 segmenti da 20 px + 4 */
+#define MENU_SEG DW_GIOCO_SEG
 #define MENU_STATS_X 560 /* pannello delle statistiche, a destra; sotto, i popup */
 #define MENU_STATS_W 344
 
@@ -3032,13 +3136,11 @@ static void draw_toast_menu(void)
 		draw_toast(MENU_STATS_X, MENU_STATS_X + MENU_STATS_W);
 }
 
-/* voce del menu sotto il punto (-1 = nessuna): righe da base-29 a base+25 */
+/* voce del menu sotto il punto (-1 = nessuna) */
 static int menu_row_at(int x, int y)
 {
-	if (x < MENU_PX + 14 || x >= MENU_PX + MENU_PW - 14)
-		return -1;
-	int r = (int)floorf((float)(y - (MENU_Y0 - MENU_SEL_UP)) / MENU_STEP);
-	return r >= 0 && r < MI_COUNT ? r : -1;
+	const int r = dw_gioco_riga_a(x, y);
+	return r < MI_COUNT ? r : -1;
 }
 
 /* righe con la barra a 10 segmenti: sinistra/destra e il dito regolano, X non fa niente */
@@ -3258,14 +3360,16 @@ static void draw_menu(void)
 	}
 	/* pannello delle voci, centrato in altezza (544) */
 	int px = MENU_PX, py = MENU_PY, pw = MENU_PW, ph = MENU_PH;
-	uig_panel(px, py, pw, ph, PANEL_BG, 255);
-	uig_rect(px, py, pw, 4, g_th->panel_edge, 255);
-	uig_text(fb, px + 32, py + 50, TXT(TX_DREAMWARE), WHITE, 255);
-	draw_chips(px + 32 + uig_text_width(fb, TXT(TX_DREAMWARE)) + 16, py + 33, 1); /* si gioca: acceso il triangolo verde */
+	draw_pannello(px, py, pw, ph);
+	uig_text(fb, px + 32, DW_GIOCO_TITOLO, TXT(TX_DREAMWARE), WHITE, 255);
+	const int chips = px + 32 + uig_text_width(fb, TXT(TX_DREAMWARE)) + 16;
+	draw_chips(chips, DW_GIOCO_TITOLO - 17, 1); /* si gioca: acceso il triangolo verde */
 	{
+		/* il nome della PS5 a destra del titolo, tagliato se è lungo; "via Internet" sta con il tempo di gioco */
 		char who[96];
-		snprintf(who, sizeof(who), "%s%s", G.name ? G.name : "", G.via_psn ? TXT(TX_VIA_INTERNET) : "");
-		uig_text(fs, px + 32, py + 76, who, SUBTLE, 220);
+		const int spazio = px + pw - 32 - (chips + 4 * 14 + 16);
+		dw_text_fit(who, sizeof(who), G.name ? G.name : "", spazio, menu_text_width, fs);
+		uig_text(fs, px + pw - 32 - uig_text_width(fs, who), DW_GIOCO_TITOLO - 1, who, SUBTLE, 220);
 	}
 	int y0 = MENU_Y0, step = MENU_STEP;
 	/* fine corsa, la metà che nell'XMB e mai oltre 5 px dalla prima e dall'ultima riga: le
@@ -3290,8 +3394,8 @@ static void draw_menu(void)
 			int filled = menu_bar_value(i);
 			int bx = px + 36, by = base + 8, seg = 20, gap = 4; /* 240 px: ~70% della prima versione */
 			for (int l = 1; l <= 10; l++)
-				uig_rect(bx + (l - 1) * (seg + gap), by, seg, 8, onb ? tc : (l <= filled ? cat_accent(1) : sc),
-				         l <= filled ? a : (onb ? 60 : 90)); /* sulla barra: pieno scuro, vuoto tenue */
+				uig_tondo(bx + (l - 1) * (seg + gap), by, seg, DW_GIOCO_BARRA_H, DW_R_SEG / 2, onb ? tc : (l <= filled ? cat_accent(1) : sc),
+				          l <= filled ? a : (onb ? 60 : 90)); /* sulla barra: pieno scuro, vuoto tenue */
 			if (i == MI_MIC_THR && meter) {
 				/* livello della voce sulla stessa scala della soglia (il livello N finisce col
 				 * segmento N): una linea sotto i segmenti, verde (In gioco) col gate aperto,
@@ -3299,7 +3403,7 @@ static void draw_menu(void)
 				 * stanza tranquilla quella del livello (alla fine della parte piena; anche
 				 * quella di micset min=), col rumore di fondo alto più su (oltre la parte
 				 * piena: la soglia l'ha alzata il rumore, abbassarla non cambia niente) */
-				const int span = 10 * (seg + gap) - gap, my = by + 11, mh = 4;
+				const int span = 10 * (seg + gap) - gap, my = by + DW_GIOCO_BARRA_H + 3, mh = 4;
 				int mw = (int)lroundf(dw_voice_thr_scale(mdb) * (float)(seg + gap)) - gap / 2;
 				mw = mw < 0 ? 0 : mw > span ? span : mw;
 				uig_rect(bx, my, span, mh, onb ? tc : sc, onb ? 40 : 50); /* la scala, tenue */
@@ -3327,7 +3431,7 @@ static void draw_menu(void)
 				snprintf(lv, sizeof(lv), "%d/%d", M.volume, VOLUME_MAX);
 			else
 				snprintf(lv, sizeof(lv), "?");
-			uig_text(fsm, bx + 10 * (seg + gap) + 8, by + 9, lv, tc, a);
+			uig_text(fsm, bx + 10 * (seg + gap) + 8, by + DW_GIOCO_BARRA_H, lv, tc, a);
 		} else {
 			uig_text(fs, px + 36, base + 16, subs[i], sc, a);
 		}
@@ -3360,8 +3464,7 @@ static void draw_menu(void)
 	int sh = 90 + (lines - 1) * line_step + 30;
 	if (sh < 300)
 		sh = 300;
-	uig_panel(sx, sy, sw, sh, PANEL_BG, 255);
-	uig_rect(sx, sy, sw, 4, g_th->panel_edge, 255);
+	draw_pannello(sx, sy, sw, sh);
 	uig_text(ftb, sx + 28, sy + 50, TXT(TX_STATISTICHE), WHITE, 255);
 	char line[96], num[16];
 	/* batteria per prima (anche senza statistiche): in carica o tempo stimato */
@@ -3397,6 +3500,8 @@ static void draw_menu(void)
 		ly += line_step;
 		snprintf(num, sizeof(num), "%02u", G.seconds % 60);
 		dwt_componi(line, sizeof(line), TXT(TX_IN_GIOCO_DA), (dwt_valori){.s = {num}, .n = {(int)(G.seconds / 60)}});
+		if (G.via_psn) /* " · via Internet": prima stava sotto il titolo, accanto al nome della PS5 */
+			dw_strlcpy(line + strlen(line), TXT(TX_VIA_INTERNET), sizeof(line) - strlen(line));
 		uig_text(fs, sx + 28, ly, line, WHITE, 230);
 		ly += line_step;
 		if (has_net) {
@@ -3445,7 +3550,7 @@ static void menu_frame(void)
 	M.t_last_us = now_us;
 	float k = 1.0f - expf(-dt * 14.0f);
 	M.sel_pos += ((float)M.sel - M.sel_pos) * k;
-	spring_step(&M.sp, dt);
+	dw_molla_passo(&M.sp, dt);
 	if (fabsf(M.sel_pos - (float)M.sel) < 0.002f)
 		M.sel_pos = (float)M.sel;
 	void *fb = dwv_lock_latest();
@@ -3487,7 +3592,6 @@ static void menu_tick(void)
 		volume_read(); /* cambiato con i tasti del volume della Vita */
 }
 
-static int dialog_button_at(int x, int y);
 
 /* conferma chiusa come O (sound: con il suono del tasto) */
 static void menu_confirm_back(bool sound)
@@ -3520,15 +3624,15 @@ static bool menu_confirm_input(unsigned pressed)
 		M.touch.ignore = true;
 		ev = TG_NONE;
 	}
-	M.confirm_pressed = M.touch.down && !M.touch.ignore ? dialog_button_at(M.touch.x, M.touch.y) : 0;
+	M.confirm_pressed = M.touch.down && !M.touch.ignore ? dialog_casella_at(M.touch.x, M.touch.y) : 0;
 	unsigned p = young ? 0 : pressed;
 	if (ev == TG_TAP || ev == TG_END) {
-		int bt = dialog_button_at(M.touch.x, M.touch.y);
-		if (bt != 0 && bt == dialog_button_at(M.touch.x0, M.touch.y0))
+		int bt = dialog_casella_at(M.touch.x, M.touch.y);
+		if (bt != 0 && bt == dialog_casella_at(M.touch.x0, M.touch.y0))
 			p |= bt == 1 ? SCE_CTRL_CROSS : SCE_CTRL_CIRCLE;
 	}
 	/* casella "metti la PS5 in riposo": triangolo o tocco sulla riga */
-	if (ev == TG_TAP && in_rect(M.touch.x0, M.touch.y0, DLG_CK_X, DLG_CK_Y, DLG_CK_W, DLG_CK_H))
+	if (ev == TG_TAP && dw_dentro(dw_fin_casella(), M.touch.x0, M.touch.y0))
 		p |= SCE_CTRL_TRIANGLE;
 	if (p & SCE_CTRL_TRIANGLE) {
 		S.rest = !S.rest;
@@ -3593,9 +3697,9 @@ static bool menu_input(void)
 	if (M.sel != old_sel)
 		uisnd_play(UISND_MOVE);
 	if ((fresh & SCE_CTRL_DOWN) && old_sel == MI_COUNT - 1)
-		spring_bump(&M.sp, 1, 380.0f); /* contro la fine: colpetto elastico */
+		dw_molla_colpo(&M.sp, 380.0f); /* contro la fine: colpetto elastico */
 	if ((fresh & SCE_CTRL_UP) && old_sel == 0)
-		spring_bump(&M.sp, -1, 380.0f);
+		dw_molla_colpo(&M.sp, -380.0f);
 	if (M.sel == MI_BRIGHT && (step & (SCE_CTRL_LEFT | SCE_CTRL_RIGHT))) {
 		int nl = M.level + ((step & SCE_CTRL_RIGHT) ? 1 : -1);
 		if (nl >= 1 && nl <= BRIGHT_LEVELS) { /* agli estremi niente scritture inutili */
@@ -3621,9 +3725,8 @@ static bool menu_input(void)
 			M.sel = r;
 			uisnd_play(UISND_MOVE);
 		}
-		int base = MENU_Y0 + r * MENU_STEP;
-		M.touch.on_bar = menu_bar_row(r) && M.touch.y0 >= base - 4 && M.touch.y0 < base + MENU_STEP - MENU_SEL_UP &&
-		                 M.touch.x0 >= MENU_BAR_X - 16 && M.touch.x0 < MENU_BAR_X + 10 * MENU_SEG + 4;
+		/* sui segmenti il livello va sotto il dito; sulla scritta no: "Volume" sceglie solo la riga */
+		M.touch.on_bar = r >= 0 && menu_bar_row(r) && dw_dentro(dw_gioco_barra(r), M.touch.x0, M.touch.y0);
 		M.touch.base_b = menu_bar_value(r); /* livello all'inizio */
 		M.volume_req = -1;
 	}
@@ -5508,7 +5611,7 @@ static bool ime_text(const char *title, bool numeric, unsigned maxlen, const cha
 		}
 #if DW_STRUMENTI
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			if (strncmp(cmd, "ime ", 4) == 0 && !aborted) { /* già annullata: la risposta non vale */
 				dw_strlcpy(inj, cmd + 4, sizeof(inj));
 				injected = true;
@@ -5559,31 +5662,6 @@ static bool ime_text(const char *title, bool numeric, unsigned maxlen, const cha
 	return ok;
 }
 
-/* pulsante della finestra sotto il punto (1 = sì, 2 = no, 0 = nessuno) */
-static int dialog_button_at(int x, int y)
-{
-	if (in_rect(x, y, DLG_BX_YES, DLG_BY - 6, DLG_BW, DLG_BH + 12))
-		return 1;
-	if (in_rect(x, y, DLG_BX_NO, DLG_BY - 6, DLG_BW, DLG_BH + 12))
-		return 2;
-	return 0;
-}
-
-/* con tre pulsanti: 1 = X (sinistra), 3 = triangolo (in mezzo), 2 = O (destra) */
-static int dialog_button_at3(int x, int y)
-{
-	for (int i = 0; i < 3; i++)
-		if (in_rect(x, y, DLG3_X(i), DLG_BY - 6, DLG_BW3, DLG_BH + 12))
-			return i == 0 ? 1 : i == 1 ? 3 : 2;
-	return 0;
-}
-
-/* con un solo pulsante, al centro: 1 */
-static int dialog_button_at1(int x, int y)
-{
-	return in_rect(x, y, (UIG_W - DLG_BW) / 2, DLG_BY - 6, DLG_BW, DLG_BH + 12) ? 1 : 0;
-}
-
 /* Il ciclo di tutte le finestre modali con i pulsanti: choose(), qr_window() e finestra_testo() dicono solo cosa si
  * disegna e dove stanno i pulsanti. */
 typedef struct {
@@ -5632,7 +5710,7 @@ static int finestra_ciclo(const finestra_t *f)
 		prev = b;
 		/* pulsante acceso sotto il dito; vale se il dito si solleva sopra di lui */
 		int ev = touch_update(&t);
-		if (ev == TG_PRESS && (young || (x_spento && f->zona && f->zona(t.x, t.y) == 1))) {
+		if (ev == TG_PRESS && (young || tocco_ripetuto(&t) || (x_spento && f->zona && f->zona(t.x, t.y) == 1))) {
 			t.ignore = true; /* tutto il gesto */
 			ev = TG_NONE;
 		}
@@ -5644,7 +5722,7 @@ static int finestra_ciclo(const finestra_t *f)
 		}
 #if DW_STRUMENTI
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			if (strcmp(cmd, "ok") == 0)
 				pressed |= SCE_CTRL_CROSS;
 			else if (strcmp(cmd, "back") == 0)
@@ -5680,7 +5758,8 @@ static int finestra_ciclo(const finestra_t *f)
  * il triangolo se c'è il terzo pulsante (d->alt). */
 static int choose(const dialog4_t *d)
 {
-	int (*hit)(int, int) = d->single ? dialog_button_at1 : d->alt ? dialog_button_at3 : dialog_button_at;
+	/* le zone della stessa forma che disegna overlay_dialog4: con la casella i pulsanti stanno più in basso (due, X e O) */
+	int (*hit)(int, int) = d->check ? dialog_casella_at : d->single ? dialog_button_at1 : d->alt ? dialog_button_at3 : dialog_button_at;
 	const finestra_t f = {"finestra", overlay_dialog4, (void *)d, d->yes ? hit : NULL, &g_dlg_pressed, d->alt != NULL, 0, NULL};
 	return finestra_ciclo(&f);
 }
@@ -5711,12 +5790,12 @@ static void power_dialog(void)
  * in una finestra. Frecce sinistra/destra (con ripetizione) o il dito sui segmenti (anche
  * trascinando); X, O o un tocco fuori dalla finestra la chiudono. Stesso codice del menu
  * in gioco (brightness_set, mic_thr_set). */
-#define BR_SEG 36
-#define BR_GAP 6
-#define BR_W (10 * BR_SEG + 9 * BR_GAP)
+#define BR_SEG DW_BARRA_SEG
+#define BR_GAP DW_BARRA_SPAZIO
+#define BR_W DW_BARRA_W
 #define BR_X ((UIG_W - BR_W) / 2)
-#define BR_Y (DLG_Y + 124)
-#define BR_H 14
+#define BR_Y (dw_fin_rett(DW_FIN_BARRA).y + DW_BARRA_Y)
+#define BR_H DW_BARRA_H
 #define BR_LEVELS 10
 
 typedef struct {
@@ -5727,30 +5806,34 @@ typedef struct {
 	const char *note;     /* riga sotto la barra (NULL = nessuna) */
 	const char *note_short; /* al posto di note se questa non sta nella finestra */
 	void (*set)(int level); /* applica il livello nuovo (già nell'intervallo) */
+	bool premuto;           /* il dito sul pulsante Fatto */
 } bar_dlg_t;
 
 static void overlay_bar_dialog(void *arg)
 {
 	const bar_dlg_t *d = (const bar_dlg_t *)arg;
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
-	int x = DLG_X, y = DLG_Y, w = DLG_W, h = DLG_H;
-	draw_window(x, y, w, h);
+	const dw_rett r = dw_fin_rett(DW_FIN_BARRA);
+	const dw_fin_mis *m = &DW_FIN[DW_FIN_BARRA];
+	const int x = r.x, y = r.y, w = r.w;
+	draw_window(r.x, r.y, r.w, r.h);
 	int tw = uig_text_width(fb, d->title);
-	uig_icon(d->icon, (float)(x + (w - tw) / 2 - 30), (float)(y + 48), 40, WHITE, 255);
-	uig_text(fb, x + (w - tw) / 2 + 4, y + 60, d->title, WHITE, 255);
+	uig_icon(d->icon, (float)(x + (w - tw) / 2 - 30), (float)(y + m->titolo - 12), 40, WHITE, 255);
+	uig_text(fb, x + (w - tw) / 2 + 4, y + m->titolo, d->title, WHITE, 255);
 	char lv[40];
 	dwt_componi(lv, sizeof(lv), TXT(TX_LIVELLO_SU),
 	            (dwt_valori){.s = {d->std_level > 0 && d->level == d->std_level ? TXT(TX_DI_SERIE) : ""}, .n = {d->level, BR_LEVELS}});
-	uig_text(fs, x + (w - uig_text_width(fs, lv)) / 2, y + 100, lv, SUBTLE, 235);
+	uig_text(fs, x + (w - uig_text_width(fs, lv)) / 2, y + m->riga1, lv, SUBTLE, 235);
 	for (int l = 1; l <= BR_LEVELS; l++)
-		uig_rect(BR_X + (l - 1) * (BR_SEG + BR_GAP), BR_Y, BR_SEG, BR_H, l <= d->level ? WHITE : SUBTLE,
+		uig_tondo(BR_X + (l - 1) * (BR_SEG + BR_GAP), BR_Y, BR_SEG, BR_H, DW_R_SEG, l <= d->level ? WHITE : SUBTLE,
 		         l <= d->level ? 255 : 60);
 	if (d->note) {
 		const char *n = d->note_short && uig_text_width(fs, d->note) > w - 48 ? d->note_short : d->note;
-		uig_text(fs, x + (w - uig_text_width(fs, n)) / 2, BR_Y + BR_H + 32, n, SUBTLE, 235);
+		uig_text(fs, x + (w - uig_text_width(fs, n)) / 2, y + DW_BARRA_SOTTO, n, SUBTLE, 235);
 	}
-	const char *hint = TXT(TX_O_TOCCO_REGOLA_FATTO);
-	draw_hint(UIG_F_SMALL, x + (w - hint_width(UIG_F_SMALL, hint)) / 2, y + h - 28, hint, WHITE, 150);
+	/* il pulsante per chiudere col dito: prima c'erano solo X, O e il tocco fuori */
+	const char *const t[3] = {TXT(TX_FATTO)};
+	dlg_pulsanti(DW_FIN_BARRA, 1, t, d->premuto ? 1 : 0, 255);
 }
 
 static void bar_dialog(bar_dlg_t *d)
@@ -5784,15 +5867,17 @@ static void bar_dialog(bar_dlg_t *d)
 		prev_dirs = dirs;
 		int nl = d->level + ((step & SCE_CTRL_RIGHT) ? 1 : 0) - ((step & SCE_CTRL_LEFT) ? 1 : 0);
 		int ev = touch_update(&t);
-		if (ev == TG_PRESS && young) {
+		if (ev == TG_PRESS && (young || tocco_ripetuto(&t))) {
 			t.ignore = true;
 			ev = TG_NONE;
 		}
-		if ((ev == TG_PRESS || ev == TG_DRAG) && in_rect(t.x0, t.y0, BR_X - 24, BR_Y - 26, BR_W + 48, BR_H + 52)) {
-			int l = t.x < BR_X ? 1 : (t.x - BR_X) / (BR_SEG + BR_GAP) + 1;
-			nl = l < 1 ? 1 : l > BR_LEVELS ? BR_LEVELS : l;
-		}
-		if (ev == TG_TAP && !in_rect(t.x0, t.y0, DLG_X, DLG_Y, DLG_W, DLG_H))
+		if ((ev == TG_PRESS || ev == TG_DRAG) && dw_dentro(dw_fin_barra_zona(), t.x0, t.y0))
+			nl = dw_fin_barra_livello(t.x);
+		const dw_rett fatto = dw_fin_pulsante_zona(DW_FIN_BARRA, 1, 0);
+		d->premuto = t.down && !t.ignore && dw_dentro(fatto, t.x0, t.y0) && dw_dentro(fatto, t.x, t.y);
+		if ((ev == TG_TAP || ev == TG_END) && dw_dentro(fatto, t.x0, t.y0) && dw_dentro(fatto, t.x, t.y))
+			pressed |= SCE_CTRL_CROSS;
+		if (ev == TG_TAP && !dw_dentro(dw_fin_rett(DW_FIN_BARRA), t.x0, t.y0))
 			pressed |= SCE_CTRL_CIRCLE; /* tocco fuori dalla finestra: chiude */
 		if (nl != d->level && nl >= 1 && nl <= BR_LEVELS) {
 			d->set(nl);
@@ -5801,7 +5886,7 @@ static void bar_dialog(bar_dlg_t *d)
 		}
 #if DW_STRUMENTI
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			if (strcmp(cmd, "ok") == 0 || strcmp(cmd, "back") == 0)
 				pressed |= SCE_CTRL_CIRCLE;
 			else if (strncmp(cmd, "shot ", 5) == 0)
@@ -5822,7 +5907,7 @@ static void bar_dialog(bar_dlg_t *d)
 static void brightness_dialog(void)
 {
 	brightness_read();
-	bar_dlg_t d = {TXT(TX_LUMINOSITA), UIG_IT_BRIGHT, M.level, 0, NULL, NULL, brightness_set};
+	bar_dlg_t d = {TXT(TX_LUMINOSITA), UIG_IT_BRIGHT, M.level, 0, NULL, NULL, brightness_set, false};
 	bar_dialog(&d);
 }
 
@@ -5837,7 +5922,8 @@ static void mic_threshold_dialog(void)
 	               DW_VOICE_THR_DEFAULT,
 	               TXT(TX_PIU_ALTA_SERVE_UNA_VOCE_PIU),
 	               TXT(TX_PIU_ALTA_SERVE_UNA_VOCE_PIU_2),
-	               mic_thr_set};
+	               mic_thr_set,
+	               false};
 	bar_dialog(&d);
 	if (S.mic_thr != before)
 		settings_save();
@@ -5850,10 +5936,10 @@ static void mic_threshold_dialog(void)
  * Un tocco breve dietro (o sul disegno) sposta lì la zona di quel lato; con il dito
  * dentro una zona questa si accende (si prova se ci si arriva comodi). X salva,
  * triangolo ripristina le predefinite (poi X per salvare), O annulla. */
-#define ZE_X 180
-#define ZE_Y 168
-#define ZE_W 600
-#define ZE_H 244 /* il pannello attivo è circa 2,46 volte più largo che alto */
+#define ZE_X DW_ZONE_PAN_X
+#define ZE_Y (dw_fin_rett(DW_FIN_ZONE).y + DW_ZONE_PAN_Y)
+#define ZE_W DW_ZONE_PAN_W
+#define ZE_H DW_ZONE_PAN_H /* il pannello attivo è circa 2,46 volte più largo che alto */
 #define ZE_TAP_MS 450
 #define ZE_MOVE 60 /* millesimi: oltre, il dito si è spostato e non è un tocco */
 
@@ -5861,6 +5947,7 @@ typedef struct {
 	int z[2][4];
 	bool lit[2];
 	int ndots, dot[SCE_TOUCH_MAX_REPORT][2]; /* dita dietro adesso, in millesimi */
+	int premuto; /* pulsante sotto il dito: 1 = Salva, 3 = Ripristina, 2 = Annulla */
 } zone_ed_t;
 
 static void zone_move(int z[4], int cx, int cy)
@@ -5879,23 +5966,25 @@ static void overlay_zones(void *arg)
 {
 	const zone_ed_t *e = (const zone_ed_t *)arg;
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
-	int x = 60, y = 24, w = 840, h = 496;
-	draw_window(x, y, w, h);
+	const dw_rett r = dw_fin_rett(DW_FIN_ZONE);
+	const dw_fin_mis *m = &DW_FIN[DW_FIN_ZONE];
+	const int x = r.x, y = r.y, w = r.w;
+	draw_window(r.x, r.y, r.w, r.h);
 	const char *title = TXT(TX_TOUCH_POSTERIORE_2);
 	int tw = uig_text_width(fb, title);
-	uig_icon(UIG_IT_REAR, (float)(x + (w - tw) / 2 - 30), (float)(y + 48), 40, WHITE, 255);
-	uig_text(fb, x + (w - tw) / 2 + 4, y + 60, title, WHITE, 255);
+	uig_icon(UIG_IT_REAR, (float)(x + (w - tw) / 2 - 30), (float)(y + m->titolo - 12), 40, WHITE, 255);
+	uig_text(fb, x + (w - tw) / 2 + 4, y + m->titolo, title, WHITE, 255);
 	const char *l1 = TXT(TX_TIENILA_COME_QUANDO_GIOCHI_UN);
 	const char *l2 = TXT(TX_CON_IL_DITO_DENTRO_UNA_ZONA_LA);
-	uig_text(fs, x + (w - uig_text_width(fs, l1)) / 2, y + 100, l1, SUBTLE, 235);
-	uig_text(fs, x + (w - uig_text_width(fs, l2)) / 2, y + 126, l2, SUBTLE, 235);
+	uig_text(fs, x + (w - uig_text_width(fs, l1)) / 2, y + m->riga1, l1, SUBTLE, 235);
+	uig_text(fs, x + (w - uig_text_width(fs, l2)) / 2, y + m->riga2, l2, SUBTLE, 235);
 	/* il pannello visto dal davanti, con i bordi della Vita */
-	uig_panel(ZE_X, ZE_Y, ZE_W, ZE_H, g_th->button, 255);
+	uig_tondo(ZE_X, ZE_Y, ZE_W, ZE_H, DW_R_PULS, g_th->button, 255);
 	fnt_face *fl = uig_font(UIG_F_LABEL);
 	for (int i = 0; i < 2; i++) {
 		int zx = ZE_X + e->z[i][0] * ZE_W / 1000, zy = ZE_Y + e->z[i][1] * ZE_H / 1000;
 		int zw = (e->z[i][2] - e->z[i][0]) * ZE_W / 1000, zh = (e->z[i][3] - e->z[i][1]) * ZE_H / 1000;
-		uig_rect(zx, zy, zw, zh, cat_accent(1), e->lit[i] ? 255 : 110);
+		uig_tondo(zx, zy, zw, zh, DW_R_PULS, cat_accent(1), e->lit[i] ? 255 : 110);
 		const char *lab = i == 0 ? (S.swap_lr ? "L2" : "L1") : (S.swap_lr ? "R2" : "R1");
 		uig_text(fl, zx + (zw - uig_text_width(fl, lab)) / 2, zy + zh / 2 + 9, lab, g_th->button_text, 255);
 	}
@@ -5903,9 +5992,10 @@ static void overlay_zones(void *arg)
 		uig_icon(UIG_ICON_DISC, (float)(ZE_X + e->dot[i][0] * ZE_W / 1000), (float)(ZE_Y + e->dot[i][1] * ZE_H / 1000),
 		         30, WHITE, 230);
 	const char *st = memcmp(e->z, k_zone_default, sizeof(k_zone_default)) == 0 ? TXT(TX_ZONE_PREDEFINITE) : TXT(TX_ZONE_SPOSTATE);
-	uig_text(fs, ZE_X, ZE_Y + ZE_H + 30, st, SUBTLE, 200);
-	const char *hint = TXT(TX_SALVA_RIPRISTINA_PREDEFINITE);
-	draw_hint(UIG_F_SMALL, x + (w - hint_width(UIG_F_SMALL, hint)) / 2, y + h - 28, hint, WHITE, 150);
+	uig_text(fs, ZE_X, y + DW_ZONE_STATO, st, SUBTLE, 200);
+	/* pulsanti veri al posto della riga dei tasti: col dito prima non si salvava */
+	const char *const t[3] = {TXT(TX_SALVA), TXT(TX_RIPRISTINA), TXT(TX_ANNULLA)};
+	dlg_pulsanti(DW_FIN_ZONE, 3, t, e->premuto, 255);
 }
 
 static void zone_editor(void)
@@ -6000,7 +6090,7 @@ static void zone_editor(void)
 		nf = nn;
 		/* sullo schermo: un tocco sul disegno */
 		int ev = touch_update(&t);
-		if (ev == TG_PRESS && young) {
+		if (ev == TG_PRESS && (young || tocco_ripetuto(&t))) {
 			t.ignore = true;
 			ev = TG_NONE;
 		}
@@ -6008,9 +6098,14 @@ static void zone_editor(void)
 			tap[0] = (t.x0 - ZE_X) * 1000 / ZE_W;
 			tap[1] = (t.y0 - ZE_Y) * 1000 / ZE_H;
 		}
+		/* pulsanti: valgono se il dito si solleva sullo stesso su cui si è appoggiato */
+		const int sotto = dlg_pulsante_a(DW_FIN_ZONE, 3, t.x, t.y);
+		e.premuto = t.down && !t.ignore && sotto == dlg_pulsante_a(DW_FIN_ZONE, 3, t.x0, t.y0) ? sotto : 0;
+		if ((ev == TG_TAP || ev == TG_END) && sotto && sotto == dlg_pulsante_a(DW_FIN_ZONE, 3, t.x0, t.y0))
+			pressed |= sotto == 1 ? SCE_CTRL_CROSS : sotto == 3 ? SCE_CTRL_TRIANGLE : SCE_CTRL_CIRCLE;
 #if DW_STRUMENTI
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			int ax, ay;
 			if (strcmp(cmd, "ok") == 0)
 				pressed |= SCE_CTRL_CROSS;
@@ -6143,17 +6238,13 @@ static void account_manual(void)
 
 /* Finestra del QR: il codice a sinistra, nero su bianco con il margine di 4 moduli; a
  * destra le istruzioni e i pulsanti. Il simbolo sta nella texture di uig_qr_set. */
-#define QRW_X 16
-#define QRW_Y 14
-#define QRW_W 928
-#define QRW_H 516
-#define QR_AREA 508 /* lato massimo del quadrato bianco (margine compreso) */
-#define QRW_COL_X (QRW_X + 14 + QR_AREA + 26) /* colonna di destra */
-#define QRW_COL_W (QRW_X + QRW_W - 24 - QRW_COL_X)
-#define QRW_BTN_W 300
-#define QRW_BTN_X (QRW_COL_X + (QRW_COL_W - QRW_BTN_W) / 2)
-#define QRW_BTN_Y1 (QRW_Y + QRW_H - 2 * DLG_BH - 40)
-#define QRW_BTN_Y2 (QRW_Y + QRW_H - DLG_BH - 22)
+#define QRW_X ((UIG_W - DW_FIN[DW_FIN_QR].w) / 2)
+#define QRW_Y ((UIG_H - DW_FIN[DW_FIN_QR].h) / 2)
+#define QRW_W (DW_FIN[DW_FIN_QR].w)
+#define QRW_H (DW_FIN[DW_FIN_QR].h)
+#define QR_AREA DW_QR_LATO /* lato massimo del quadrato bianco (margine compreso) */
+#define QRW_COL_X (QRW_X + DW_QR_COL_X) /* colonna di destra */
+#define QRW_COL_W DW_QR_COL_W
 
 typedef struct {
 	int size, px; /* moduli per lato, pixel per modulo */
@@ -6205,34 +6296,31 @@ static void overlay_qr(void *arg)
 	draw_window(QRW_X, QRW_Y, QRW_W, QRW_H);
 	int side = (v->size + 2 * DW_QR_QUIET) * v->px;
 	int qx = QRW_X + 14 + (QR_AREA - side) / 2, qy = QRW_Y + (QRW_H - side) / 2;
-	uig_rect(qx, qy, side, side, GFX_RGB(255, 255, 255), 255); /* bianco pieno, margine compreso */
+	/* bianco pieno, margine compreso; gli angoli tondi stanno nel margine, mai sul codice */
+	uig_tondo(qx, qy, side, side, DW_R_FIN * 3 / 5 < 2 * v->px ? DW_R_FIN * 3 / 5 : 2 * v->px, GFX_RGB(255, 255, 255), 255);
 	uig_qr_draw(qx + DW_QR_QUIET * v->px, qy + DW_QR_QUIET * v->px, v->px);
 	fnt_face *fb = uig_font(UIG_F_BIG);
-	int x = QRW_COL_X, y = QRW_Y + 64;
+	int x = QRW_COL_X, y = QRW_Y + DW_FIN[DW_FIN_QR].titolo;
 	uig_text(fb, x, y, TXT(TX_ACCOUNT_PSN), WHITE, 255);
 	draw_chips(x, y + 16, 0); /* categoria Console */
-	y += 72;
-	y = draw_wrapped(UIG_F_SUB, x, y, QRW_COL_W, 28,
+	y = QRW_Y + DW_QR_TESTO;
+	y = draw_wrapped(UIG_F_SUB, x, y, QRW_COL_W, DW_QR_PASSO,
 	                 TXT(TX_INQUADRA_CON_IL_TELEFONO_ACCEDI), WHITE,
 	                 245);
-	y += 10;
-	y = draw_wrapped(UIG_F_SMALL, x, y, QRW_COL_W, 24,
+	y += DW_QR_STACCO;
+	y = draw_wrapped(UIG_F_SMALL, x, y, QRW_COL_W, DW_QR_PASSO2,
 	                 TXT(TX_IL_CODICE_E_NELLA_BARRA_DELL), SUBTLE, 235);
 	if (v->note) {
-		y += 10;
-		draw_wrapped(UIG_F_SMALL, x, y, QRW_COL_W, 24, v->note, g_th->warn_text, 255);
+		y += DW_QR_STACCO;
+		draw_wrapped(UIG_F_SMALL, x, y, QRW_COL_W, DW_QR_PASSO2, v->note, g_th->warn_text, 255);
 	}
-	draw_button(QRW_BTN_X, QRW_BTN_Y1, QRW_BTN_W, DLG_BH, UIG_ICON_BTN_CROSS, TXT(TX_SCRIVI_IL_CODICE), v->pressed == 1);
-	draw_button(QRW_BTN_X, QRW_BTN_Y2, QRW_BTN_W, DLG_BH, UIG_ICON_BTN_CIRCLE, TXT(TX_ANNULLA), v->pressed == 2);
+	const char *const t[3] = {TXT(TX_SCRIVI_IL_CODICE), TXT(TX_ANNULLA)};
+	dlg_pulsanti(DW_FIN_QR, 2, t, v->pressed, 255);
 }
 
 static int qr_button_at(int x, int y)
 {
-	if (in_rect(x, y, QRW_BTN_X, QRW_BTN_Y1 - 6, QRW_BTN_W, DLG_BH + 12))
-		return 1;
-	if (in_rect(x, y, QRW_BTN_X, QRW_BTN_Y2 - 6, QRW_BTN_W, DLG_BH + 12))
-		return 2;
-	return 0;
+	return dlg_pulsante_a(DW_FIN_QR, 2, x, y);
 }
 
 /* Finestra del QR, modale: 1 = scrivi il codice (X o il pulsante), 2 = annulla (O, il
@@ -6248,14 +6336,13 @@ static int qr_window(qr_view_t *v)
 /* Novità di un aggiornamento, avviso "Aggiornamento delicato" e Licenza: finestra alta con titolo, una riga sotto (se
  * c'è), i paragrafi e due pulsanti, o uno solo in mezzo. Niente scorrimento: se il testo è lungo le righe si stringono
  * finché sta tutto. */
-#define TST_W 760
-#define TST_H 500
+#define TST_W (DW_FIN[DW_FIN_PAGINA].w)
+#define TST_H (DW_FIN[DW_FIN_PAGINA].h)
 #define TST_X ((UIG_W - TST_W) / 2)
 #define TST_Y ((UIG_H - TST_H) / 2)
-#define TST_MARGINE 35 /* restano 690 px, circa 95 caratteri */
-#define TST_BY (TST_Y + TST_H - DLG_BH - 18)
-#define TST_PASSO 22 /* fra una riga e l'altra */
-#define TST_PASSO_MIN 18
+#define TST_MARGINE DW_PAGINA_MARGINE /* restano 770 px, circa 105 caratteri */
+#define TST_PASSO DW_PAGINA_PASSO /* fra una riga e l'altra */
+#define TST_PASSO_MIN DW_PAGINA_PASSO_MIN
 
 typedef struct {
 	const char *titolo, *riga; /* riga: NULL = non c'è */
@@ -6270,7 +6357,7 @@ typedef struct {
 /* Scrive i paragrafi e ritorna la riga di base dell'ultima riga (a = 0: si misura soltanto) */
 static int testo_paragrafi(const testo_t *t, unsigned a)
 {
-	int y = TST_Y + (t->riga ? 116 : 84);
+	int y = TST_Y + (t->riga ? DW_PAGINA_TESTO : DW_PAGINA_TESTO_SOLO);
 	for (int i = 0; i < t->n; i++) {
 		if (t->p[i].stacco)
 			y += t->passo / 2;
@@ -6285,43 +6372,40 @@ static void overlay_testo(void *arg)
 	const testo_t *t = (const testo_t *)arg;
 	fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
 	draw_window(TST_X, TST_Y, TST_W, TST_H);
-	uig_text(fb, (UIG_W - uig_text_width(fb, t->titolo)) / 2, TST_Y + 50, t->titolo, WHITE, 255);
+	uig_text(fb, (UIG_W - uig_text_width(fb, t->titolo)) / 2, TST_Y + DW_FIN[DW_FIN_PAGINA].titolo, t->titolo, WHITE, 255);
 	if (t->riga)
-		uig_text(fs, (UIG_W - uig_text_width(fs, t->riga)) / 2, TST_Y + 82, t->riga, SUBTLE, 235);
+		uig_text(fs, (UIG_W - uig_text_width(fs, t->riga)) / 2, TST_Y + DW_FIN[DW_FIN_PAGINA].riga1, t->riga, SUBTLE, 235);
 	testo_paragrafi(t, 245);
 	if (!t->o) {
-		draw_button((UIG_W - DLG_BW) / 2, TST_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CROSS, t->x, t->premuto == 1);
+		const char *const p[3] = {t->x};
+		dlg_pulsanti(DW_FIN_PAGINA, 1, p, t->premuto, 255);
 		return;
 	}
 	char conta[48];
 	if (t->attesa_s > 0)
 		ott_delicata_x(conta, sizeof(conta), lng_lingua(), t->attesa_s);
-	draw_button_a(DLG_BX_YES, TST_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CROSS, t->attesa_s > 0 ? conta : t->x, t->premuto == 1,
-	              t->attesa_s > 0 ? BTN_SPENTO : 255);
-	draw_button(DLG_BX_NO, TST_BY, DLG_BW, DLG_BH, UIG_ICON_BTN_CIRCLE, t->o, t->premuto == 2);
+	const char *const p[3] = {t->attesa_s > 0 ? conta : t->x, t->o};
+	dlg_pulsanti(DW_FIN_PAGINA, 2, p, t->premuto, t->attesa_s > 0 ? BTN_SPENTO : 255);
 }
 
 static int testo_button_at(int x, int y)
 {
-	if (in_rect(x, y, DLG_BX_YES, TST_BY - 6, DLG_BW, DLG_BH + 12))
-		return 1;
-	if (in_rect(x, y, DLG_BX_NO, TST_BY - 6, DLG_BW, DLG_BH + 12))
-		return 2;
-	return 0;
+	return dlg_pulsante_a(DW_FIN_PAGINA, 2, x, y);
 }
 
 /* con un solo pulsante, al centro: 1 */
 static int testo_button_at1(int x, int y)
 {
-	return in_rect(x, y, (UIG_W - DLG_BW) / 2, TST_BY - 6, DLG_BW, DLG_BH + 12) ? 1 : 0;
+	return dlg_pulsante_a(DW_FIN_PAGINA, 1, x, y);
 }
 
 /* 1 = X, 2 = O o chiusa come Annulla. attesa_s: X resta spento per tanti secondi e lo dice; O funziona subito. */
 static int finestra_testo(testo_t *t, unsigned attesa_s)
 {
-	for (t->passo = TST_PASSO; t->passo > TST_PASSO_MIN && testo_paragrafi(t, 0) > TST_BY - 14; t->passo--)
+	const int fine = TST_Y + DW_PAGINA_FINE;
+	for (t->passo = TST_PASSO; t->passo > TST_PASSO_MIN && testo_paragrafi(t, 0) > fine; t->passo--)
 		;
-	DW_LOGI("ui: finestra \"%s\": righe a %d px, l'ultima a %d su %d", t->titolo, t->passo, testo_paragrafi(t, 0), TST_BY - 14);
+	DW_LOGI("ui: finestra \"%s\": righe a %d px, l'ultima a %d su %d", t->titolo, t->passo, testo_paragrafi(t, 0), fine);
 	const finestra_t f = {"finestra", overlay_testo, t, t->o ? testo_button_at : testo_button_at1, &t->premuto, false,
 	                      attesa_s * 1000u, &t->attesa_s};
 	return finestra_ciclo(&f);
@@ -6780,10 +6864,8 @@ static void register_console(int idx, bool again)
 	toast_muto(saved ? TOAST_OK : TOAST_WARN, msg, false); /* nel registro il nome della PS5 passa da dw_log_nome */
 	DW_LOGI("ui: %s registrata%s", dw_log_nome(k.name),
 	        saved ? ": {X} per giocare" : " ma NON salvata: libera spazio sulla memory card");
-	V.cat = 0; /* cursore sulla console appena registrata */
-	V.item[0] = idx;
-	V.cat_pos = 0.0f;
-	V.item_pos = (float)idx;
+	build_model(); /* la PS5 appena registrata nell'elenco, poi il cursore su di lei */
+	dw_lista_vai(&g_lista, 0, idx);
 }
 
 /* Cerca le PS5 adesso (triangolo nell'elenco Console o tocco sulla scritta in basso):
@@ -6837,10 +6919,8 @@ static void register_new(void)
 	} else if (count == 1) {
 		register_console(first, false);
 	} else {
-		V.cat = 0;
-		V.item[0] = first;
-		V.cat_pos = 0.0f;
-		V.item_pos = (float)first;
+		build_model();
+		dw_lista_vai(&g_lista, 0, first);
 		toast(TOAST_INFO, TXT(TX_SCEGLI_LA_PS5_DA_REGISTRARE_E));
 	}
 }
@@ -7134,7 +7214,7 @@ static void psn_fake_progress(int secs)
 			break;
 		G.psn_phase = seq[(int)(el * (uint64_t)n / span)];
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			if (strcmp(cmd, "back") == 0)
 				G.cancel = true;
 			else if (strncmp(cmd, "shot ", 5) == 0)
@@ -7147,7 +7227,7 @@ static void psn_fake_progress(int secs)
 	uint64_t until = dw_time_ms() + 1000;
 	while (dw_time_ms() < until && !g_quit) {
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			if (strncmp(cmd, "shot ", 5) == 0)
 				uig_capture(cmd + 5);
 			log_done(cmd);
@@ -7187,6 +7267,7 @@ static void net_poll(void)
 		DW_LOGI("wifi: stato %d -> %d a %u,%u s dall'accensione", V.net_state, st, (unsigned)(up / 1000000),
 		        (unsigned)(up / 100000 % 10));
 		V.net_state = st;
+		net_name_refresh(st); /* il nome della rete in alto: solo quando cambia lo stato */
 	}
 	static uint64_t next_rssi;
 	if (st == SCE_NETCTL_STATE_CONNECTED && now >= next_rssi) {
@@ -7327,29 +7408,32 @@ static void attesa_inizia(attesa_t *a, int titolo, const char *versione)
 	touch_ignore(&a->dito);
 }
 
-static int attesa_by(const attesa_t *a) { return a->barra ? DLG_BY : CDLG_BY; }
+/* S5 nella finestra della barra (più in alto: titolo, barra, riga sotto), le altre in quella delle attese */
+static int attesa_fin(const attesa_t *a) { return a->barra ? DW_FIN_BARRA : DW_FIN_ATTESA; }
 
 static void overlay_attesa(void *arg)
 {
 	const attesa_t *a = (const attesa_t *)arg;
 	if (a->barra) {
 		fnt_face *fb = uig_font(UIG_F_BIG), *fs = uig_font(UIG_F_SUB);
-		draw_window(DLG_X, DLG_Y, DLG_W, DLG_H);
-		uig_text(fb, (UIG_W - uig_text_width(fb, a->titolo)) / 2, DLG_Y + 60, a->titolo, WHITE, 255);
-		uig_text(fs, (UIG_W - uig_text_width(fs, a->riga)) / 2, DLG_Y + 100, a->riga, SUBTLE, 235);
+		const dw_rett r = dw_fin_rett(DW_FIN_BARRA);
+		draw_window(r.x, r.y, r.w, r.h);
+		uig_text(fb, (UIG_W - uig_text_width(fb, a->titolo)) / 2, r.y + DW_FIN[DW_FIN_BARRA].titolo, a->titolo, WHITE, 255);
+		uig_text(fs, (UIG_W - uig_text_width(fs, a->riga)) / 2, r.y + DW_FIN[DW_FIN_BARRA].riga1, a->riga, SUBTLE, 235);
 		/* come i segmenti di Luminosità; mai i colori "button" e "bar": in Grigio PS1 sono lo stesso grigio */
 		const int pieno = BR_W * (int)a->pieno / (int)DW_OTA_BARRA_PIENA;
-		uig_rect(BR_X, BR_Y, BR_W, BR_H, SUBTLE, 60);
+		uig_tondo(BR_X, BR_Y, BR_W, BR_H, DW_R_SEG, SUBTLE, 60);
 		if (pieno > 0)
-			uig_rect(BR_X, BR_Y, pieno, BR_H, WHITE, 255);
-		/* 158 e non 170 come in Luminosità: qui sotto c'è il pulsante */
-		uig_text(fs, (UIG_W - uig_text_width(fs, a->sotto)) / 2, DLG_Y + 158, a->sotto, SUBTLE, 235);
+			uig_tondo(BR_X, BR_Y, pieno, BR_H, DW_R_SEG, WHITE, 255);
+		uig_text(fs, (UIG_W - uig_text_width(fs, a->sotto)) / 2, r.y + DW_BARRA_SOTTO, a->sotto, SUBTLE, 235);
 	} else {
 		draw_dialog(a->titolo, a->riga, NULL);
 	}
-	if (a->pulsante)
-		draw_button_a(CDLG_BX, attesa_by(a), CDLG_BW, CDLG_BH, UIG_ICON_BTN_CIRCLE, ott_testo(lng_lingua(), OTT_T_ANNULLA),
-		              a->premuto, a->spento ? BTN_SPENTO : 255);
+	if (a->pulsante) {
+		const dw_rett b = dw_fin_pulsante(attesa_fin(a), 1, 0);
+		draw_button_a(b.x, b.y, b.w, b.h, UIG_ICON_BTN_CIRCLE, ott_testo(lng_lingua(), OTT_T_ANNULLA), a->premuto,
+		              a->spento ? BTN_SPENTO : 255);
+	}
 }
 
 /* Un giro: disegno, "Annulla" con O e con il tocco, schermata di blocco, tasto di accensione tenuto, comandi dal PC.
@@ -7376,19 +7460,18 @@ static void attesa_giro(attesa_t *a)
 		touch_ignore(&a->dito);
 	} else {
 		int ev = touch_update(&a->dito);
-		if (ev == TG_PRESS && ora - a->t0 < 350) { /* il secondo tocco di un doppio tocco */
+		if (ev == TG_PRESS && (ora - a->t0 < 350 || tocco_ripetuto(&a->dito))) { /* il secondo tocco di un doppio tocco */
 			a->dito.ignore = true;
 			ev = TG_NONE;
 		}
-		const int by = attesa_by(a) - 6, bh = CDLG_BH + 12;
-		const bool sopra = in_rect(a->dito.x, a->dito.y, CDLG_BX, by, CDLG_BW, bh);
+		const dw_rett zb = dw_fin_pulsante_zona(attesa_fin(a), 1, 0);
+		const bool sopra = dw_dentro(zb, a->dito.x, a->dito.y);
 		a->premuto = a->dito.down && !a->dito.ignore && sopra;
-		no = (pressed & SCE_CTRL_CIRCLE) || ((ev == TG_TAP || ev == TG_END) && sopra &&
-		                                     in_rect(a->dito.x0, a->dito.y0, CDLG_BX, by, CDLG_BW, bh));
+		no = (pressed & SCE_CTRL_CIRCLE) || ((ev == TG_TAP || ev == TG_END) && sopra && dw_dentro(zb, a->dito.x0, a->dito.y0));
 	}
 #if DW_STRUMENTI
 	char cmd[128];
-	if (dwl_take_command(cmd, sizeof(cmd))) {
+	if (comando_pc(cmd, sizeof(cmd))) {
 		if (strcmp(cmd, "back") == 0)
 			no = no || risponde;
 		else if (strncmp(cmd, "shot ", 5) == 0)
@@ -8328,8 +8411,7 @@ static int finto_avviso(int k, const finto_dati *o)
  * canale, dove la voce Controllo automatico non c'è */
 static int finto_menu(int cat, int azione, bool canale)
 {
-	const int cat0 = V.cat, voce0 = V.item[cat];
-	const float cat_pos0 = V.cat_pos, voce_pos0 = V.item_pos;
+	const dw_lista prima = g_lista; /* si rimette com'era alla fine */
 	const uint64_t t0 = dw_time_ms();
 	unsigned prev = ~0u;
 	int risposta = 0;
@@ -8340,17 +8422,17 @@ static int finto_menu(int cat, int azione, bool canale)
 			if (!canale && c->items[i].action == ACT_OTA_AUTO)
 				memmove(&c->items[i], &c->items[i + 1], (size_t)(--c->n - i) * sizeof(c->items[0]));
 			if (azione != ACT_NONE && c->items[i].action == azione)
-				V.item[cat] = i;
+				dw_lista_vai(&g_lista, cat, i);
 		}
-		V.cat = cat;
-		V.cat_pos = (float)cat;
-		V.item_pos = (float)V.item[cat];
+		lista_voci(cat);
+		if (g_lista.cat != cat)
+			dw_lista_vai(&g_lista, cat, g_lista.voce[cat]);
 		SceCtrlData pad;
 		unsigned b = sceCtrlPeekBufferPositive(0, &pad, 1) >= 0 ? pad.buttons : 0;
 		unsigned pressed = dw_time_ms() - t0 < 350 ? 0 : b & ~prev;
 		prev = b;
 		char cmd[128] = "";
-		if (dwl_take_command(cmd, sizeof(cmd))) {
+		if (comando_pc(cmd, sizeof(cmd))) {
 			if (strncmp(cmd, "shot ", 5) == 0)
 				uig_capture(cmd + 5);
 			log_done(cmd);
@@ -8363,10 +8445,7 @@ static int finto_menu(int cat, int azione, bool canale)
 			risposta = 3;
 		frame(NULL, NULL);
 	}
-	V.item[cat] = voce0;
-	V.cat = cat0;
-	V.cat_pos = cat_pos0;
-	V.item_pos = voce_pos0;
+	g_lista = prima;
 	return risposta;
 }
 
@@ -8442,7 +8521,7 @@ static int finto_messaggio(int k, const finto_dati *o)
 	} else {
 		toast(k == FINTO_PS_BENE ? TOAST_OK : TOAST_WARN, ott_testo(lng_lingua(), k == FINTO_PS_BENE ? OTT_T_PS_BENE : OTT_T_PS_MALE));
 	}
-	const int r = finto_menu(V.cat, ACT_NONE, true);
+	const int r = finto_menu(g_lista.cat, ACT_NONE, true);
 	g_toast_fermo = fermo0;
 	T.cur.text[0] = '\0';
 	T.level = 0.0f;
@@ -8929,6 +9008,7 @@ int main(int argc, char *argv[])
 	uint64_t t_main = (uint64_t)sceKernelGetSystemTimeWide(); /* prove OTA: ritorno dal programma di prova */
 	dwl_init_log();
 	DW_LOGI("Dreamware %s (serie %d)", DW_VERSIONE, DW_SERIE);
+	dw_lista_inizia(&g_lista); /* prima di ogni build_model: velocità e "nessuna voce premuta" */
 #if DW_BUILD_SVILUPPO
 	dwota_guasto(DWOTA_PRIMA, 0); /* "otaprova guasto": di solito un file che non c'è */
 #endif
@@ -9041,8 +9121,7 @@ int main(int argc, char *argv[])
 
 	unsigned prev = 0;
 	uint64_t last = dw_time_us(), next_repeat = 0;
-	touch_t xt; /* tocchi sull'XMB */
-	touch_ignore(&xt);
+	lista_dito_via(); /* il dito già appoggiato all'apertura non conta */
 	while (!g_quit) {
 		g_main_ticks++;
 		net_poll();
@@ -9050,7 +9129,7 @@ int main(int argc, char *argv[])
 			g_bright_stale = false;
 			brightness_read();
 		}
-		g_console_view = V.cat == 0;
+		g_console_view = g_lista.cat == 0;
 		avvio_riuscito();
 		/* un popup alla volta: prima il messaggio di un aggiornamento, se c'è, e finché è in vista si aspetta */
 		if (T.dopo.text[0] && !T.cur.text[0]) {
@@ -9088,7 +9167,7 @@ int main(int argc, char *argv[])
 			prev = ~0u;
 			pressed = 0;
 			b = 0;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		bool was_locked = V.lock; /* il dito del tocco che sblocca non vale per l'XMB */
@@ -9126,172 +9205,49 @@ int main(int argc, char *argv[])
 			next_repeat = now + (now - dirs_since > 1200 ? 50 : 95);
 		}
 		prev_dirs = dirs;
-		int old_cat = V.cat;
-		if ((step & SCE_CTRL_RIGHT) && V.cat + 1 < N_CATS)
-			V.cat++;
-		if ((step & SCE_CTRL_LEFT) && V.cat > 0)
-			V.cat--;
-		int n = g_cat[V.cat].n;
-		if (V.item[V.cat] >= n)
-			V.item[V.cat] = n > 0 ? n - 1 : 0;
-		int old_item = V.item[V.cat];
-		if ((step & SCE_CTRL_DOWN) && V.item[V.cat] + 1 < n)
-			V.item[V.cat]++;
-		if ((step & SCE_CTRL_UP) && V.item[V.cat] > 0)
-			V.item[V.cat]--;
-		if (V.cat != old_cat)
+		/* tasti e dito al menu (dw/lista.h); con il blocco su, o appena tolto, il dito non conta */
+		static const unsigned FRECCE[4][2] = {{SCE_CTRL_UP, DW_LISTA_SU}, {SCE_CTRL_DOWN, DW_LISTA_GIU}, {SCE_CTRL_LEFT, DW_LISTA_SINISTRA},
+		                                      {SCE_CTRL_RIGHT, DW_LISTA_DESTRA}};
+		unsigned frecce = 0, nuove = 0;
+		for (int i = 0; i < 4; i++) {
+			frecce |= step & FRECCE[i][0] ? FRECCE[i][1] : 0u;
+			nuove |= fresh & FRECCE[i][0] ? FRECCE[i][1] : 0u;
+		}
+		int dx = 0, dy = 0;
+		const bool dito = touch_read(&dx, &dy);
+		const dw_lista_giro giro = {
+		    .ms = (uint32_t)dw_time_ms(),
+		    .dt = dt,
+		    .frecce = frecce,
+		    .nuove = nuove,
+		    .conferma = (pressed & SCE_CTRL_CROSS) != 0,
+		    .altro = (pressed & ~(SCE_CTRL_CROSS | SCE_CTRL_UP | SCE_CTRL_DOWN | SCE_CTRL_LEFT | SCE_CTRL_RIGHT)) != 0,
+		    .giu = dito,
+		    .x = dx,
+		    .y = dy,
+		    .senza_dito = was_locked || V.lock || just_unlocked,
+		    .wifi_x = g_wifi_x,
+		    .cerca_x = g_search_hint_x >= 0 ? g_search_hint_x - 16 : -1,
+		    .messaggio = toast_centro_zona(),
+		};
+		const unsigned ev = dw_lista_comandi(&g_lista, &giro);
+		if (ev & DW_LISTA_E_CATEGORIA)
 			uisnd_play(UISND_CATEGORY);
-		else if (V.item[V.cat] != old_item)
+		else if (ev & DW_LISTA_E_VOCE)
 			uisnd_play(UISND_MOVE);
-		/* frecce contro la fine: un colpetto elastico (alla pressione, non nelle ripetizioni) */
-		if ((fresh & SCE_CTRL_RIGHT) && old_cat == N_CATS - 1)
-			spring_bump(&V.sx, -1, 380.0f); /* le icone provano ad andare a sinistra */
-		if ((fresh & SCE_CTRL_LEFT) && old_cat == 0)
-			spring_bump(&V.sx, 1, 380.0f);
-		if (V.cat == old_cat && (fresh & SCE_CTRL_DOWN) && n > 0 && old_item == n - 1)
-			spring_bump(&V.sy, 1, 380.0f);
-		if (V.cat == old_cat && (fresh & SCE_CTRL_UP) && old_item == 0)
-			spring_bump(&V.sy, -1, 380.0f);
-		if (step & (SCE_CTRL_LEFT | SCE_CTRL_RIGHT))
-			V.item_pos = (float)V.item[V.cat];
-		/* tocchi. Scorrimento libero da qualsiasi punto e in tutti e due gli assi,
-		 * anche nello stesso gesto: ogni XMB_DRAG_H px in orizzontale una
-		 * categoria (il dito verso sinistra porta a quella dopo, come le icone),
-		 * ogni XMB_DRAG_V px in verticale una voce (la scelta segue il dito: in
-		 * giù = voce sotto). Un tocco su una voce la sceglie e la apre (come X),
-		 * su un'icona in alto cambia categoria. */
-		int tev = TG_NONE;
-		if (was_locked || V.lock || just_unlocked)
-			touch_ignore(&xt);
-		else
-			tev = touch_update(&xt);
-		/* Velocità del dito (px/ms, media mobile): più è veloce, meno strada serve
-		 * per un passo (fino a 3 volte in verticale, 2 in orizzontale); lasciato
-		 * in corsa in verticale, lo scorrimento prosegue da solo e rallenta. */
-		static float tvx, tvy, fling_v, fling_acc;
-		static int tpx, tpy;
-		static uint64_t tpt;
-		uint64_t tnow = dw_time_us();
-		if (tev == TG_PRESS) {
-			xt.on_item = toast_centro_sotto(xt.x0, xt.y0); /* deciso adesso: al rilascio il messaggio può non esserci più */
-			xt.base_a = xt.x0; /* punto da cui si contano i passi */
-			xt.base_b = xt.y0;
-			tpx = xt.x0;
-			tpy = xt.y0;
-			tpt = tnow;
-			tvx = tvy = fling_v = fling_acc = 0.0f;
-		} else if (xt.down && !xt.ignore) {
-			float dtm = (float)(tnow - tpt) / 1000.0f;
-			if (dtm >= 4.0f) {
-				tvx = 0.5f * tvx + 0.5f * (float)(xt.x - tpx) / dtm;
-				tvy = 0.5f * tvy + 0.5f * (float)(xt.y - tpy) / dtm;
-				tpx = xt.x;
-				tpy = xt.y;
-				tpt = tnow;
-			}
-		}
-		if (step || pressed || V.lock)
-			fling_v = fling_acc = 0.0f; /* frecce, tasti o blocco fermano la corsa */
-		if (tev == TG_END && fabsf(tvy) > 0.8f && fabsf(tvy) > fabsf(tvx)) {
-			fling_v = tvy;
-			fling_acc = 0.0f;
-		} else if (tev == TG_DRAG) {
-			int dx = xt.x - xt.base_a, dy = xt.y - xt.base_b;
-			int sh = (int)(XMB_DRAG_H / drag_speedup(fabsf(tvx), 2.0f));
-			int sv = (int)(XMB_DRAG_V / drag_speedup(fabsf(tvy), 3.0f));
-			bool hold_x = false, hold_y = false;
-			if (abs(dx) > abs(dy)) {
-				int nc = V.cat + (dx < 0 ? 1 : -1);
-				if (nc < 0 || nc >= N_CATS) {
-					/* oltre la prima o l'ultima categoria: le icone seguono il dito con
-					 * resistenza (la base resta, così si misura quanto si spinge) */
-					hold_x = true;
-					V.sx.p = rubber((float)dx);
-				} else if (abs(dx) >= sh) {
-					V.cat = nc;
-					V.item_pos = (float)V.item[nc];
-					uisnd_play(UISND_CATEGORY);
-					xt.base_a = xt.x;
-					xt.base_b = xt.y;
-				}
-			} else if (dy != 0) {
-				int cn = g_cat[V.cat].n, ni = V.item[V.cat] + (dy > 0 ? 1 : -1);
-				if (cn > 0 && (ni < 0 || ni >= cn)) { /* oltre la prima o l'ultima voce: idem */
-					hold_y = true;
-					V.sy.p = rubber((float)dy);
-				} else if (abs(dy) >= sv) {
-					V.item[V.cat] = ni;
-					uisnd_play(UISND_MOVE);
-					xt.base_a = xt.x;
-					xt.base_b = xt.y;
-				}
-			}
-			V.sx.hold = hold_x;
-			V.sy.hold = hold_y;
-		} else if (tev == TG_TAP) {
-			int j = xmb_item_at(xt.x0, xt.y0);
-			if (xt.on_item) { /* premuto sul messaggio al centro, non sulla voce che c'è sotto */
-				toast_centro_chiudi();
-			} else if (j >= 0) {
-				V.item[V.cat] = j;
-				pressed |= SCE_CTRL_CROSS;
-			} else if (V.cat == 0 && g_search_hint_x >= 0 && xt.y0 >= UIG_H - 44 && xt.x0 >= g_search_hint_x - 16) {
-				console_search(); /* tocco su "{^} cerca le PS5" */
-			} else if (xt.y0 >= 56 && xt.y0 < XMB_LIST_TOP) {
-				int i = (int)lroundf(V.cat_pos + (float)(xt.x0 - CAT_X) / CAT_STEP);
-				if (i >= 0 && i < N_CATS && i != V.cat) {
-					V.cat = i;
-					V.item_pos = (float)V.item[i];
-					uisnd_play(UISND_CATEGORY);
-				}
-			}
-		}
-		if (fling_v != 0.0f && !xt.down) { /* corsa dopo il lancio */
-			fling_acc += fling_v * dt * 1000.0f;
-			float stepd = XMB_DRAG_V / drag_speedup(fabsf(fling_v), 3.0f);
-			while (fabsf(fling_acc) >= stepd) {
-				int dir = fling_acc > 0 ? 1 : -1, ni = V.item[V.cat] + dir;
-				if (ni < 0 || ni >= g_cat[V.cat].n) { /* fine della lista: la corsa ci sbatte contro */
-					float f = fabsf(fling_v) * 250.0f;
-					spring_bump(&V.sy, dir, f > 600.0f ? 600.0f : f);
-					fling_v = fling_acc = 0.0f;
-					break;
-				}
-				V.item[V.cat] = ni;
-				uisnd_play(UISND_MOVE);
-				fling_acc -= (float)dir * stepd;
-			}
-			fling_v *= expf(-dt * 7.0f);
-			if (fabsf(fling_v) < 0.25f)
-				fling_v = fling_acc = 0.0f;
-		}
-		if (!xt.down || xt.ignore)
-			V.sx.hold = V.sy.hold = false; /* dito sollevato: la molla riporta tutto a posto */
-		spring_step(&V.sx, dt);
-		spring_step(&V.sy, dt);
-		n = g_cat[V.cat].n;
-		if (V.item[V.cat] >= n)
-			V.item[V.cat] = n > 0 ? n - 1 : 0;
-		float k = 1.0f - expf(-dt * 11.0f);
-		V.cat_pos += ((float)V.cat - V.cat_pos) * k;
-		V.item_pos += ((float)V.item[V.cat] - V.item_pos) * k;
-		if (fabsf(V.cat_pos - (float)V.cat) < 0.001f)
-			V.cat_pos = (float)V.cat;
-		if (fabsf(V.item_pos - (float)V.item[V.cat]) < 0.001f)
-			V.item_pos = (float)V.item[V.cat];
-
-		if (pressed & SCE_CTRL_CIRCLE)
-			toast_centro_chiudi(); /* come il tocco sul messaggio; nel menu O non fa altro */
-		if ((pressed & SCE_CTRL_CROSS) && n > 0) {
-			item_t it = g_cat[V.cat].items[V.item[V.cat]];
+		if ((pressed & SCE_CTRL_CIRCLE) || (ev & DW_LISTA_E_MESSAGGIO))
+			toast_centro_chiudi(); /* O nel menu non fa altro */
+		const int n = g_cat[g_lista.cat].n;
+		if ((ev & DW_LISTA_E_APRI) && n > 0) {
+			item_t it = g_cat[g_lista.cat].items[g_lista.voce[g_lista.cat]];
 			if (it.action != ACT_NONE && it.action != ACT_SOUNDS) /* "Suoni dei menu" suona da sé, se acceso */
 				uisnd_play(UISND_SELECT);
 			activate(&it);
 			prev = ~0u; /* i tasti tenuti al ritorno non contano come nuove pressioni */
-			touch_ignore(&xt); /* né il dito appoggiato */
+			lista_dito_via(); /* né il dito appoggiato */
 			last = dw_time_us();
-		} else if ((pressed & SCE_CTRL_TRIANGLE) && V.cat == 0) {
-			console_search();
+		} else if ((ev & DW_LISTA_E_CERCA) || ((pressed & SCE_CTRL_TRIANGLE) && g_lista.cat == 0)) {
+			console_search(); /* triangolo, o il tocco su "{^} cerca le PS5" */
 		}
 		/* Account PSN: rinnovo dell'accesso a ogni accensione (e al risveglio se l'access token
 		 * sta per scadere), in un thread, appena c'è il Wi-Fi (l'XMB non aspetta); se Sony lo
@@ -9312,7 +9268,7 @@ int main(int argc, char *argv[])
 			if (confirm(&d))
 				psn_login_flow();
 			prev = ~0u;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		/* "Registra di nuovo" rimandato dalla schermata di blocco (ID account cambiato da un accesso
@@ -9320,7 +9276,7 @@ int main(int argc, char *argv[])
 		if (!V.lock && !just_unlocked && g_rereg_next >= 0) {
 			offer_reregister_all(g_rereg_next);
 			prev = ~0u;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		/* aggiornamenti OTA: messaggi, finestra "Aggiornamento non finito", conferma della versione nuova. Senza niente
@@ -9330,18 +9286,18 @@ int main(int argc, char *argv[])
 		if (g_ota_finestra) {
 			g_ota_finestra = false;
 			prev = ~0u;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		dati_passo(); /* dopo la conferma di un aggiornamento: da qui i dati si cifrano */
 		if (dati_finestre(just_unlocked)) {
 			prev = ~0u;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		if (update_prepara(just_unlocked) || apertura_proponi(just_unlocked)) {
 			prev = ~0u;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		ota_voce_passo();
@@ -9350,7 +9306,7 @@ int main(int argc, char *argv[])
 		if (!V.lock && !just_unlocked && PG.dopo != PG_CHIUDI) {
 			ota_pagina(PG.dopo);
 			prev = ~0u;
-			touch_ignore(&xt);
+			lista_dito_via();
 			last = dw_time_us();
 		}
 		static uint64_t wifi_retry_ms;
@@ -9360,7 +9316,7 @@ int main(int argc, char *argv[])
 		}
 #if DW_STRUMENTI
 		char cmd[128];
-		if (dwl_take_command(cmd, sizeof(cmd))) { /* dal PC, per le prove */
+		if (comando_pc(cmd, sizeof(cmd))) { /* dal PC, per le prove */
 			bool done_later = false; /* "# fatto" lo scrive la prova stessa, alla fine */
 			if (strncmp(cmd, "play ", 5) == 0) {
 				play(atoi(cmd + 5));
@@ -9405,7 +9361,7 @@ int main(int argc, char *argv[])
 				/* aggfinto elenco | NOME [N] | dnslento [pagina]: finestre e messaggi degli aggiornamenti con dati finti */
 				done_later = finto_comando(cmd);
 				prev = ~0u;
-				touch_ignore(&xt);
+				lista_dito_via();
 				last = dw_time_us();
 			}
 #endif
@@ -9787,17 +9743,15 @@ int main(int argc, char *argv[])
 					        r < 0 ? "non aperte" : "aperte: guardare la pagina, poi tasto PS per tornare");
 				}
 				prev = ~0u; /* come dopo X: i tasti tenuti al ritorno non sono pressioni nuove */
-				touch_ignore(&xt); /* né il dito appoggiato */
+				lista_dito_via(); /* né il dito appoggiato */
 				last = dw_time_us();
 			}
 			else if (strncmp(cmd, "shot", 4) == 0) /* shot [nome]: cattura in ux0:data/dreamware */
 				uig_capture(cmd[4] == ' ' && cmd[5] ? cmd + 5 : "ux0:data/dreamware/client.rgba");
 			else if (strncmp(cmd, "sel ", 4) == 0) { /* sel C I: va alla categoria C, voce I */
 				int ci = 0, ii = 0;
-				if (sscanf(cmd + 4, "%d %d", &ci, &ii) >= 1 && ci >= 0 && ci < N_CATS) {
-					V.cat = ci;
-					V.item[ci] = ii < 0 ? 0 : ii;
-				}
+				if (sscanf(cmd + 4, "%d %d", &ci, &ii) >= 1 && ci >= 0 && ci < N_CATS)
+					dw_lista_vai(&g_lista, ci, ii);
 			}
 			else
 				DW_LOGW("comando sconosciuto: %s", cmd_for_log(cmd));

@@ -223,6 +223,12 @@ TEST(test_ota_vista_auto);
 TEST(test_ota_vista_avvisi);
 TEST(test_ota_testi);
 TEST(test_testi);
+TEST(test_misure);
+TEST(test_lista_posto);
+TEST(test_lista_tasti);
+TEST(test_lista_dito);
+TEST(test_lista_tocco);
+TEST(test_lista_voci);
 TEST(test_ota_rete_main);
 TEST(test_otaprova_guardia_scarico);
 /* diario di rete (solo sviluppo): test_diario.c */
@@ -520,6 +526,12 @@ static const struct {
 	{"ota_vista_avvisi", test_ota_vista_avvisi},
 	{"ota_testi", test_ota_testi},
 	{"testi", test_testi},
+	{"misure", test_misure},
+	{"lista_posto", test_lista_posto},
+	{"lista_tasti", test_lista_tasti},
+	{"lista_dito", test_lista_dito},
+	{"lista_tocco", test_lista_tocco},
+	{"lista_voci", test_lista_voci},
 	{"ota_rete_main", test_ota_rete_main},
 	{"otaprova_guardia_scarico", test_otaprova_guardia_scarico},
 	{"diario_file", test_diario_file},
