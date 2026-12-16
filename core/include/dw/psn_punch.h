@@ -55,6 +55,9 @@ extern "C" {
 #define DW_PSN_PUNCH_ROUND_MS 500        /* attesa per giro di richieste */
 #define DW_PSN_PUNCH_ROUNDS 20
 #define DW_PSN_PUNCH_EXTRA_MS 1000       /* richieste della console: 1 s dall'ultima */
+/* ...ma non oltre tanto in tutto: chi manda una richiesta ogni 50 ms teneva fermo il collegamento senza fine, anche con
+ * l'annullamento chiesto (controllo 1.0, A4) */
+#define DW_PSN_PUNCH_EXTRA_MAX_MS 5000
 
 /* ------------------------------------------------------------ candidati e messaggi */
 
@@ -235,6 +238,7 @@ typedef struct {
 	int stale_offers;             /* OFFER CTRL ripetute arrivate durante il punch DATA, scartate */
 	bool terminated;              /* la console ha mandato TERMINATE */
 	bool peer_addr_fixed;
+	uint64_t idle_ms;             /* ultima chiamata a idle (disegno e annullamento) */
 } dw_psn_punch;
 
 /* Identità casuali della connessione (sid, hashed id). */

@@ -58,6 +58,11 @@ typedef struct {
  * dall'inizio della chiamata (setsockopt + recvfrom sulla Vita: poche decine di µs). */
 #define DW_STREAM_RX_QUEUED_US 150
 
+/* Partita in corso e nessun pacchetto dalla console da tanto, con il socket vuoto: dw_stream_poll torna DW_ERR_TIMEOUT.
+ * La PS5 conferma ogni secondo il nostro HEARTBEAT, anche con l'immagine ferma: un silenzio così vuol dire una PS5
+ * sparita senza DISCONNECT (corrente, cavo, blocco). Prima l'immagine restava ferma senza messaggio (controllo 1.0, A2). */
+#define DW_STREAM_SILENZIO_US 10000000u
+
 /* CONNECTIONQUALITY della console (TakionMessage tipo 16, campo 17,
  * ConnectionQualityPayload di takion.proto; tutti i campi facoltativi), circa una volta
  * al secondo. Verificato sulla Vita con una PS5 vera (OSSERVAZIONI 2026-12-09, 42 byte):

@@ -395,6 +395,7 @@ enum {
 	AGM_T_NON_RIUSCITO,
 	AGM_T_INTERVENTO,        /* anche avviso del menu */
 	AGM_T_PIENA,             /* anche avviso del menu */
+	AGM_T_BATTERIA,          /* annullato perché la batteria è scesa sotto il minimo nel passaggio dal client */
 	/* senza lavoro né menu (main.c, fine) */
 	AGM_T_NESSUNA_RICHIESTA,
 	AGM_T_NIENTE_TIMER,
@@ -453,6 +454,8 @@ static const char *const AGM_TESTI[AGM_T_N][AGM_LINGUE] = {
 	                      "Update failed: your action is needed."},
 	[AGM_T_PIENA] = {"Scheda di memoria piena: libera spazio e riprova.",
 	                 "Memory card full: free some space and try again."},
+	[AGM_T_BATTERIA] = {"Batteria scarica: collega il caricatore. Niente è cambiato.",
+	                    "Low battery: connect the charger. Nothing has changed."},
 	[AGM_T_NESSUNA_RICHIESTA] = {"Non c'è niente da fare.", "There's nothing to do."},
 	[AGM_T_NIENTE_TIMER] = {"Timer di sicurezza non avviato: non è stato fatto niente.", "Safety timer not started: nothing was done."},
 	[AGM_T_RIAPRO] = {"Riapro Dreamware tra %d s (X: subito).", "Reopening Dreamware in %d s (X: now)."},

@@ -332,8 +332,10 @@ static void login_main(void *arg)
 		if (r->status == DW_PSN_AUTH_OK) {
 			lock();
 			r->saved = tokens_save(t, true); /* SUBITO, prima di ogni altra richiesta */
-			if (r->saved)
+			if (r->saved) {
 				dw_flag_set(&g_state, DWP_LINKED);
+				dw_flag_set(&g_rejected_notice, 0); /* l'avviso di un rinnovo rifiutato prima non vale più (controllo 1.0, B3) */
+			}
 			unlock();
 			dw_psn_http ai;
 			char acc[16];
@@ -406,12 +408,36 @@ bool dwp_login_take(dwp_login_result *r)
 	return true;
 }
 
+bool dwp_account_id(char *out, size_t cap)
+{
+	out[0] = '\0';
+	dw_psn_tokens *t = (dw_psn_tokens *)calloc(1, sizeof(*t));
+	if (!t)
+		return false;
+	/* senza aspettare: durante un rinnovo il lucchetto resta preso per tutta la richiesta a Sony, e qui siamo nel thread
+	 * dell'interfaccia. Occupato = come se non ci fosse, e si chiede l'ID come prima */
+	if (sceKernelTryLockLwMutex(&g_mtx, 1) < 0) {
+		free(t);
+		return false;
+	}
+	const dw_err e = tokens_load(t);
+	unlock();
+	const bool ok = e == DW_OK && t->account_id[0] && strlen(t->account_id) < cap;
+	if (ok)
+		dw_strlcpy(out, t->account_id, cap);
+	dw_psn_wipe(t, sizeof(*t));
+	free(t);
+	return ok;
+}
+
 bool dwp_unlink(void)
 {
 	lock();
 	const bool ok = sgr_togli(DW_SIG_TOKEN, NULL);
-	if (ok)
+	if (ok) {
 		dw_flag_set(&g_state, DWP_NONE);
+		dw_flag_set(&g_rejected_notice, 0); /* scollegato: niente "rifai l'accesso" dopo (B3) */
+	}
 	unlock();
 	if (!ok)
 		return false;

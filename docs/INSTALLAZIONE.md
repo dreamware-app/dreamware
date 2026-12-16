@@ -500,6 +500,7 @@ La PSVITA resta modificata. Per tornare al software originale leggi [Uninstallin
 | Un messaggio che dice "reinstalla" | Passo [F2](#f2-reinstalla-il-file-vpk) |
 | "Dreamware Update non installata" | Puoi giocare lo stesso. Se c'è scritto "Scheda di memoria piena", libera spazio e riapri Dreamware. Se no installa `dreamware-update.vpk`: fine del passo [C4](#c4-installa-dreamware) |
 | Dreamware non si apre più da solo all'accensione | Aprilo a mano e lascialo aperto un minuto: compare "Avvio automatico riattivato". Se non basta e nel menu c'è **Dreamware > Apertura automatica**, premi X su quella: passo [D1](#d1-premi-attiva) |
+| A ogni accensione torna la schermata di blocco della PSVITA | Premi X su **Dreamware > Blocco della PSVITA**, scegli **Riprova** e riavvia la PSVITA |
 | "Tasto PS disattivato" | Riprova da **Dreamware > Tasto PS**. Intanto, in gioco, Start e Select insieme fanno da tasto PS; premuti due volte aprono il menu di Dreamware |
 | Sullo schermo compaiono numeri (FPS, CPU) o un menu con le frequenze | È PSVshell, un'aggiunta installata da VitaDeploy. **Select e Giù** insieme, una o più volte, lo chiude. Select e Su lo riapre. Non cambiare le frequenze: a Dreamware non serve |
 | Il Wi-Fi cade di continuo, o quando lo schermo si oscura | Passo [A10](#a10-sistema-wi-fi-e-ora) |

@@ -645,7 +645,8 @@ static void respond(dw_psn_punch *p, const uint8_t *req, const struct sockaddr_i
 		p->resp_sent++;
 }
 
-/* Attende un datagramma fino a ms, chiamando idle ogni ~100 ms. Ritorna i byte, 0 alla
+/* Attende un datagramma fino a ms, chiamando idle ogni ~100 ms, anche se i datagrammi non smettono di arrivare (prima
+ * solo nel silenzio: con un pacchetto ogni 50 ms il disegno e O si fermavano, controllo 1.0, A4). Ritorna i byte, 0 alla
  * scadenza, -1 errore, -2 annullato. */
 static int recv_idle(dw_psn_punch *p, const dw_psn_signal *sig, uint8_t *buf, size_t cap,
                      struct sockaddr_in *from, int ms)
@@ -653,6 +654,11 @@ static int recv_idle(dw_psn_punch *p, const dw_psn_signal *sig, uint8_t *buf, si
 	uint64_t deadline = dw_time_ms() + (uint64_t)ms;
 	while (true) {
 		uint64_t now = dw_time_ms();
+		if (now - p->idle_ms >= 100) {
+			p->idle_ms = now;
+			if (sig->idle && sig->idle(sig->user))
+				return -2;
+		}
 		if (now >= deadline)
 			return 0;
 		int slice = (int)(deadline - now);
@@ -661,25 +667,29 @@ static int recv_idle(dw_psn_punch *p, const dw_psn_signal *sig, uint8_t *buf, si
 		int n = dw_sock_recvfrom_timeout(p->sock, buf, cap, from, slice);
 		if (n != 0)
 			return n;
-		if (sig->idle && sig->idle(sig->user))
-			return -2;
 	}
 }
 
 /* Risponde alle richieste da 88 byte della console scelta finché per 1 s non ne arrivano
- * altre (come chiaki-ng). *count conta le richieste risposte. */
-static void answer_requests(dw_psn_punch *p, const dw_psn_signal *sig, int *count)
+ * altre (come chiaki-ng), e al massimo per DW_PSN_PUNCH_EXTRA_MAX_MS. *count conta le richieste risposte.
+ * false = annullato da chi chiama. */
+static bool answer_requests(dw_psn_punch *p, const dw_psn_signal *sig, int *count)
 {
 	uint8_t buf[DW_PSN_PUNCH_MSG_SIZE + 64];
+	const uint64_t fine = dw_time_ms() + DW_PSN_PUNCH_EXTRA_MAX_MS;
 	uint64_t deadline = dw_time_ms() + DW_PSN_PUNCH_EXTRA_MS;
 	while (true) {
 		uint64_t now = dw_time_ms();
+		if (deadline > fine)
+			deadline = fine;
 		if (now >= deadline)
-			return;
+			return true;
 		struct sockaddr_in from;
 		int n = recv_idle(p, sig, buf, sizeof(buf), &from, (int)(deadline - now));
+		if (n == -2)
+			return false;
 		if (n <= 0)
-			return;
+			return true;
 		if (!same_addr(&from, &p->peer) || dw_psn_punch_kind(buf, (size_t)n) != 1)
 			continue;
 		(*count)++;
@@ -780,7 +790,10 @@ static dw_err check_candidates(dw_psn_punch *p, const dw_psn_signal *sig, const 
 	/* Come chiaki-ng: dopo la scelta si aspettano le richieste della console dal candidato
 	 * scelto e si risponde (fino a 1 s dall'ultima). La console manda l'ACCEPT solo se la
 	 * sua prova riesce, cioè se le abbiamo risposto almeno una volta. */
-	answer_requests(p, sig, &p->post_requests);
+	if (!answer_requests(p, sig, &p->post_requests)) {
+		rc = DW_ERR_CANCELLED;
+		goto out;
+	}
 	if (p->req_from_console == 0 && p->post_requests == 0) {
 		DW_LOGW("punch: la console non ha mandato richieste da 88 byte (firewall del PC?)");
 		rc = DW_ERR_TIMEOUT;
@@ -885,7 +898,10 @@ dw_err dw_psn_punch_run(dw_psn_punch *p, const dw_psn_signal *sig)
 
 	/* i. richieste in più */
 	p->stage = DW_PSN_ST_EXTRA;
-	answer_requests(p, sig, &p->extra_requests);
+	if (!answer_requests(p, sig, &p->extra_requests)) {
+		e = DW_ERR_CANCELLED;
+		goto out;
+	}
 	p->stage = DW_PSN_ST_DONE;
 	p->established = true;
 	p->at_done = since(t0);

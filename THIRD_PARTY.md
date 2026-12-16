@@ -12,12 +12,13 @@ Dreamware non è un prodotto di Sony e non è approvato da Sony. I nomi dei suoi
 ## 1. Librerie dentro i programmi
 
 Collegate in modo statico nei due programmi per PSVITA: **D** = Dreamware (DRMW00001), **A** = Dreamware Update (DRMW00002).
-Sono quelle di VitaSDK 2026.08.1, il kit libero con cui si compila per PSVITA. Il testo di ogni licenza è nella cartella `licenses/`
+Sono quelle di VitaSDK 2026.08.1, il kit libero con cui si compila per PSVITA, tranne Mbed TLS: la compila `scripts/mbedtls.ps1`
+dall'archivio ufficiale della 3.6.8 (SHA-256 controllata), perché VitaSDK ha la 3.6.5. Il testo di ogni licenza è nella cartella `licenses/`
 dei due VPK, con il nome della colonna "Testo" (nel repository: `third_party/licenze/`).
 
 | Libreria | Versione | Origine | Licenza | Testo | In | A cosa serve |
 |---|---|---|---|---|---|---|
-| Mbed TLS | 3.6.5, commit `e185d7fd85499c8ce5ca2a54f5cf8fe7dbe3f8df` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 (scelta fra Apache-2.0 e GPL-2.0-or-later) | `LICENSE-Apache-2.0.txt` | D, A | Cifratura della sessione, TLS 1.2 e certificati, firma degli aggiornamenti |
+| Mbed TLS | 3.6.8, commit `82e69999f91126589a28b70dd75b69fbcabe2711` | https://github.com/Mbed-TLS/mbedtls | Apache-2.0 (scelta fra Apache-2.0 e GPL-2.0-or-later) | `LICENSE-Apache-2.0.txt` | D, A | Cifratura della sessione, TLS 1.2 e certificati, firma degli aggiornamenti |
 | Opus | 1.6.1, commit `22244de5a79bd1d6d623c32e72bf1954b56235be` | https://opus-codec.org | BSD-3-Clause | `LICENSE-Opus.txt` | D | Audio della PS5 e voce del microfono |
 | libvita2d | r188, commit `a8f15ab09d5233f0a4e4ad0e8f6ade0da888cbed` | https://github.com/xerpi/libvita2d | MIT, © 2015 Sergi Granell (xerpi) | `LICENSE-vita2d.txt` | D | Disegno dell'interfaccia con la GPU |
 | FreeType | 2.15.0, commit `37515cf56ba3349656049edbed89ffc6f6466f2d` | https://freetype.org | FreeType License (FTL); i moduli BDF e PCF hanno una licenza loro, di tipo MIT | `LICENSE-FreeType.txt`, `LICENSE-FreeType-bdf.txt`, `LICENSE-FreeType-pcf.txt` | D, A | Caratteri dei titoli |
@@ -32,7 +33,8 @@ dei due VPK, con il nome della colonna "Testo" (nel repository: `third_party/lic
 
 Portions of this software are copyright © 2026 The FreeType Project (https://freetype.org). All rights reserved.
 
-Modifiche di VitaSDK ai sorgenti originali: piccoli adattamenti a PSVITA in Mbed TLS (`mbedtls.patch`), una riga nei file di
+Modifiche ai sorgenti originali: piccoli adattamenti a PSVITA in Mbed TLS, quelli di VitaSDK (`mbedtls.patch`) portati sulla 3.6.8 in
+`third_party/mbedtls/mbedtls-3.6.8-vita.patch`, più le due opzioni dei thread come nella ricetta di VitaSDK; una riga nei file di
 compilazione di libpng (`libpng.patch`) e zlib (`zlib-no-pic.diff`). Stanno in https://github.com/vitasdk/packages, commit
 `fcbd6ca574570fd22b5cd1fc25f02de6724eab09`, con le ricette di compilazione. FreeType, Opus, bzip2 e libvita2d sono compilati senza
 modifiche. newlib e pthread-embedded sono versioni di VitaSDK: i sorgenti modificati sono quelli dei commit della tabella.
@@ -55,7 +57,7 @@ alla stessa Release, nel file `sorgenti-librerie-*.zip`.
 | Costanti dell'accesso PSN e del gioco fuori casa: server e percorsi, client id e segreto dell'app ufficiale, redirect URI, scope, intestazioni, nomi dei campi, formato dei messaggi di sessione | `third_party/psn_oauth/psn_oauth.c` | AGPL-3.0-only. Valori pubblici di Sony letti come dati da chiaki-ng (`gui/include/psnaccountid.h`, `gui/src/qmlbackend.cpp`, `gui/src/psntoken.cpp`, `lib/include/chiaki/remote/holepunch.h`, `lib/src/remote/holepunch.c`, stesso commit); gli stessi in [pyremoteplay](https://github.com/ktnrg45/pyremoteplay) (`oauth.py`, GPL-3.0) e in VitaRPS5 (AGPL-3.0) | Su PSVITA e su PC: accesso PSN, elenco delle console, canale push, risveglio della PS5 e collegamento via Internet. Client id e segreto identificano l'app ufficiale, non l'utente. Solo dati, nessun codice; Sony può cambiarli in qualsiasi momento |
 | Certificati CA radice: DigiCert Global Root CA, DigiCert Global Root G3, COMODO RSA Certification Authority; intermedio COMODO RSA Domain Validation Secure Server CA | `third_party/ca-certs/psn-ca.pem`; nel VPK di Dreamware in `certs/` | Certificati pubblici delle CA (DigiCert, Sectigo/COMODO): le radici dal certificate store di Windows, l'intermedio dalla catena TLS di un server PSN, controllato su crt.sh. Impronte SHA-256 nel file | Controllo dei certificati dei server PSN (`core/src/https.c`) |
 | Certificati CA radice: USERTrust ECC e USERTrust RSA Certification Authority, ISRG Root X1 e X2, Root YR (firmata da ISRG Root X1), Sectigo Public Server Authentication Root E46 e R46, DigiCert Global Root G2 e G3 | `third_party/ca-certs/ota-ca.pem`; nel VPK di Dreamware in `certs/` e compilati nel programma come riserva | Certificati pubblici delle CA (Sectigo/USERTrust, Internet Security Research Group, DigiCert), dall'elenco di Mozilla distribuito da MSYS2; Root YR dalla catena TLS del server dei file, controllata con ISRG Root X1. Impronte SHA-256 nel file | Controllo dei certificati dei server delle Release di GitHub per gli aggiornamenti (`core/src/scarico.c`) |
-| Schermata di blocco di Sony: identificativo di SceShell 3.65, due punti da modificare e istruzione da scrivere | `plugins/dwboot/dwboot_blocco.h`; nel plugin `dwboot.suprx` | GPL-3.0-or-later, © 2018 TheFloW (`LICENSE-GPL-3.0.txt`). Dati da NoLockScreen di [VitaTweaks](https://github.com/TheOfficialFloW/VitaTweaks), `NoLockScreen/main.c`; uniti al codice AGPL-3.0 come permette la sezione 13 della GPL-3.0 | Toglie la schermata di blocco della PSVITA, se non c'è un codice di sblocco. Solo i valori, il codice attorno è nostro |
+| Schermata di blocco di Sony: identificativo di SceShell 3.65, due punti da modificare e istruzione da scrivere | `plugins/dwboot/dwboot_blocco.h`; nel plugin `dwboot.suprx` | GPL-3.0-or-later, © 2018 TheFloW (`LICENSE-GPL-3.0.txt`). Dati da NoLockScreen di [VitaTweaks](https://github.com/TheOfficialFloW/VitaTweaks), `NoLockScreen/main.c`; uniti al codice AGPL-3.0 come permette la sezione 13 della GPL-3.0 | Toglie la schermata di blocco della PSVITA, se non c'è un codice di sblocco. Solo i valori, il codice attorno è di Dreamware |
 | Intestazione di pacchetto `head.bin` (modello di 1072 byte) e calcolo dei suoi tre codici di controllo | `scripts/copia-update.js`; il file che ne esce è in `update/dreamware-update.vpk`, dentro il VPK di Dreamware | GPL-3.0-or-later, © 2015-2018 TheFloW (`LICENSE-GPL-3.0.txt`). Da [VitaShell](https://github.com/TheOfficialFloW/VitaShell), `resources/head.bin` e `package_installer.c` (`makeHeadBin`, `fpkg_hmac`), commit `dade3169e19a85b08975c5f5aa1fedaf8e07fb85`; uniti al codice AGPL-3.0 come permette la sezione 13 della GPL-3.0 | Senza, la PSVITA non installa Dreamware Update dalla copia che sta dentro Dreamware. Si prepara durante la compilazione. Da VitaShell viene anche l'ordine delle chiamate al sistema in `vita/client/installa_update.c`, riscritte da zero |
 
 ## 4. Vettori di prova
@@ -64,7 +66,7 @@ Non entrano nei programmi per PSVITA.
 
 | Componente | Dove | Licenza e provenienza | Uso |
 |---|---|---|---|
-| Vettori ECDH, GKCrypt, GMAC e CONGESTION | `core/tests/vectors_chiaki.h` | AGPL-3.0-only. Dati da chiaki-ng, `test/gkcrypt.c` e `test/takion.c`, stesso commit, estratti in modo meccanico (`scripts/gen-test-vectors.js`) | Prova della nostra cifratura |
+| Vettori ECDH, GKCrypt, GMAC e CONGESTION | `core/tests/vectors_chiaki.h` | AGPL-3.0-only. Dati da chiaki-ng, `test/gkcrypt.c` e `test/takion.c`, stesso commit, estratti in modo meccanico (`scripts/gen-test-vectors.js`) | Prova della cifratura di Dreamware |
 | 11 casi FEC reali (su 64) | `core/tests/vectors_fec.h` | AGPL-3.0-only. Dati da chiaki-ng, `test/fec_test_cases.inl`, estratti in modo meccanico (`scripts/gen-fec-vectors.js`) | Prova del recupero dei pacchetti persi |
 | Vettori RPCrypt (registrazione PS5) | `core/tests/test_crypto.c` | Dati da chiaki-ng, `test/rpcrypt.c`, AGPL-3.0-only | Prova della cifratura dell'abbinamento |
 | Risposta STUN d'esempio IPv4 (192.0.2.1:32853) | `core/tests/test_stun.c` | RFC 5769, paragrafo 2.2 (IETF) | Prova della lettura dei messaggi STUN |

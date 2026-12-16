@@ -264,6 +264,9 @@ typedef struct {
 	dw_ota_verifica_out out;
 } lavoro_verifica;
 
+/* annullato per la batteria: prima a schermo c'era solo "non riuscito", il motivo solo in ota.log */
+static bool g_batteria_bassa;
+
 static void no(dw_oi_verificato *v, int stato, dw_oi_causa causa, const char *fmt, ...) __attribute__((format(printf, 4, 5)));
 static void no(dw_oi_verificato *v, int stato, dw_oi_causa causa, const char *fmt, ...)
 {
@@ -364,9 +367,11 @@ static void verifica_con(lavoro_verifica *w, const dw_oi_giornale *g, dw_oi_veri
 		memset(&con, 0, sizeof(con));
 		dwo_batteria_leggi(&con); /* non il Wi-Fi: nella build pubblica qui la rete non è accesa */
 		dwi_log("batteria %d%%, caricatore %s", con.batteria, con.alimentatore ? "sì" : "no");
-		if (!dw_ota_condizioni_valuta(&con).batteria)
+		if (!dw_ota_condizioni_valuta(&con).batteria) {
+			g_batteria_bassa = true; /* concludi lo dice a schermo (controllo 1.0, D3) */
 			no(v, DW_OI_V_NO, DW_OI_CAUSA_INTERROTTO, "batteria al %d%% senza caricatore: serve almeno il %d%%", con.batteria,
 			   DW_OTA_BATTERIA_MIN);
+		}
 	}
 }
 
@@ -423,8 +428,11 @@ static agi_dopo concludi(dw_oi_uscita u, int titolo, int *avviso)
 		messaggio_finale(AGM_T_RIPRISTINO, AGM_T_RIPRISTINATA, g->da.versione, -1, true, false);
 		return AGI_DREAMWARE;
 	case DW_OI_U_ANNULLATO:
-		messaggio_finale(titolo, g->causa == DW_OI_CAUSA_RIFIUTO ? AGM_T_NON_VALIDO : AGM_T_NON_RIUSCITO, NULL, -1, false,
-		                 false);
+		messaggio_finale(titolo,
+		                 g->causa == DW_OI_CAUSA_RIFIUTO                           ? AGM_T_NON_VALIDO
+		                 : g->causa == DW_OI_CAUSA_INTERROTTO && g_batteria_bassa ? AGM_T_BATTERIA
+		                                                                          : AGM_T_NON_RIUSCITO,
+		                 NULL, -1, false, false);
 		return AGI_DREAMWARE;
 	case DW_OI_U_MENU_PIENA:
 		*avviso = AGM_T_PIENA;

@@ -71,6 +71,10 @@ bool dwp_login_take(dwp_login_result *r);
  * dwp_refresh_busy() == false. */
 dw_err dwp_tokens(void *user, dw_psn_tokens *t, bool force);
 
+/* ID account (base64) ricavato con l'accesso o con un rinnovo e salvato con i token. false se non c'è. out è un segreto:
+ * azzerarlo dopo l'uso. La registrazione con il PIN lo prende da qui se account.txt manca (controllo 1.0, E5). */
+bool dwp_account_id(char *out, size_t cap);
+
 /* Scollega: cancella l'accesso salvato (l'ID account per il gioco in casa resta). false = non si è tolto, e lo stato resta com'era. */
 bool dwp_unlink(void);
 

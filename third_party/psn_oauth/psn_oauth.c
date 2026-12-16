@@ -7,9 +7,7 @@
  * gui/src/qmlbackend.cpp, gui/src/psntoken.cpp e lib/include/chiaki/remote/holepunch.h,
  * ramo main (dicembre 2026), distribuiti sotto GNU Affero General Public License v3.0.
  * Copyright degli autori di Chiaki / chiaki-ng. Gli stessi valori compaiono in
- * pyremoteplay (oauth.py, GPL-3.0) e VitaRPS5 (AGPL-3.0); il segreto del client era già
- * in scripts/psn-account-id.ps1. Trascritti dalle note di ricerca
- * research_notes/Gioco fuori casa/accesso_account.md (paragrafi 1.1-1.8).
+ * pyremoteplay (oauth.py, GPL-3.0) e VitaRPS5 (AGPL-3.0).
  * Questo file contiene SOLO dati costanti; nessun codice di chiaki-ng.
  *
  * Client id e segreto identificano l'APP, non l'utente, e non danno accesso a nessun
@@ -55,8 +53,7 @@ const char dw_psn_push_host[] = "mobile-pushcl.np.communication.playstation.net"
  * Passi 1-3 (elenco console, canale push, sessione e avvio).
  * PROVENIENZA: valori pubblici del protocollo PSN dell'app Remote Play, letti come dati
  * da chiaki-ng, file lib/src/remote/holepunch.c, commit 43728af (3 novembre 2026),
- * AGPL-3.0, copyright degli autori di Chiaki / chiaki-ng; riportati con le righe di
- * origine in research_notes/Gioco fuori casa/segnalazione_psn.md (paragrafi 2-4).
+ * AGPL-3.0, copyright degli autori di Chiaki / chiaki-ng.
  * Gli header "finti" (User-Agent, X-PSN-*, clientType) imitano l'app ufficiale per
  * Windows, come chiaki-ng: Sony potrebbe cambiarli o controllarli.
  */

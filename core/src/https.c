@@ -572,6 +572,35 @@ static bool ci_contains(const char *hay, const char *needle)
 	return false;
 }
 
+/* Risposta con DW_HTTP_MAX_HEADERS intestazioni o più: quelle oltre non entrano nella risposta, ma Transfer-Encoding e
+ * Content-Length decidono dove finisce il corpo. Si rileggono tutte in un elenco lungo, preso e liberato qui, solo per
+ * queste due: prima con 40 intestazioni il corpo arrivava con i numeri dei pezzi in mezzo (controllo 1.0, B6). false =
+ * niente memoria. */
+#define INTESTAZIONI_TUTTE 256
+static bool intestazioni_oltre(const char *buf, size_t header_len, long *cl, bool *chunked)
+{
+	const char *riga = memchr(buf, '\n', header_len);
+	if (!riga)
+		return true;
+	riga++;
+	dw_http_header *h = (dw_http_header *)calloc(INTESTAZIONI_TUTTE, sizeof(*h));
+	if (!h)
+		return false;
+	int n = dw_http_parse_header_lines(riga, header_len - (size_t)(riga - buf), h, INTESTAZIONI_TUTTE);
+	const char *v = dw_http_header_get(h, n, "Content-Length");
+	if (v && *v) {
+		char *fine = NULL;
+		long x = strtol(v, &fine, 10);
+		*cl = fine != v && *fine == '\0' && x >= 0 ? x : -1;
+	}
+	v = dw_http_header_get(h, n, "Transfer-Encoding");
+	*chunked = v && ci_contains(v, "chunked");
+	if (*chunked)
+		*cl = -1; /* RFC 9112: Transfer-Encoding vince su Content-Length */
+	free(h);
+	return true;
+}
+
 static void copy_tls_names(mbedtls_ssl_context *ssl, char *ver, size_t vcap, char *cs, size_t cscap)
 {
 	const char *v = mbedtls_ssl_get_version(ssl);
@@ -665,6 +694,9 @@ dw_err dw_https_do(dw_https *h, const dw_https_request *req, char *buf, size_t c
 	bool header_done = false, chunked = false;
 	long cl = -1;
 	uint64_t deadline = dw_time_ms() + (uint64_t)timeout;
+	/* la scadenza vale anche dentro un record TLS che arriva a gocce: senza, ogni byte faceva ripartire l'attesa e un
+	 * rinnovo PSN poteva durare ore (controllo 1.0, B2 e C3). Le risposte di Sony stanno in un record */
+	c.deadline = deadline;
 	while (true) {
 		if (header_done) {
 			size_t body_have = have - hr->header_len;
@@ -712,6 +744,10 @@ dw_err dw_https_do(dw_https *h, const dw_https_request *req, char *buf, size_t c
 			cl = dw_http_content_length(hr);
 			const char *te = dw_http_header_get(hr->headers, hr->n_headers, "Transfer-Encoding");
 			chunked = te && ci_contains(te, "chunked");
+			if (hr->n_headers == DW_HTTP_MAX_HEADERS && !intestazioni_oltre(buf, hr->header_len, &cl, &chunked)) {
+				e = DW_ERR_BUFFER;
+				break;
+			}
 			if (chunked)
 				cl = -1; /* RFC 9112: Transfer-Encoding vince su Content-Length */
 		}

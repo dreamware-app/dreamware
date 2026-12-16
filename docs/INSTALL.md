@@ -401,7 +401,7 @@ The buttons are explained in the [README](../README.md#controls).
 With automatic start on, the PS button is locked in the Dreamware menu. To reach the bubbles:
 
 1. Open the **Dreamware** category and go to **Credits**.
-2. Press **X 20 times**, without pausing for more than 3 seconds. After a while it shows how many are left ("Ancora N").
+2. Press **X 20 times**, without pausing for more than 3 seconds. After a while it shows how many are left ("N more to go").
 
 Dreamware closes. It stays closed until you open it again from its bubble or restart the PSVITA. **If Dreamware does not open at all,** follow
 [Start without plugins](#start-without-plugins).
@@ -498,6 +498,7 @@ The PSVITA stays modified. To go back to the original software, read [Uninstalli
 | A message that says "reinstall" | Step [F2](#f2-reinstall-the-vpk-file) |
 | "Dreamware Update not installed" | You can play anyway. If it says "Memory card full", free up space and open Dreamware again. If not, install `dreamware-update.vpk`: end of step [C4](#c4-install-dreamware) |
 | Dreamware no longer opens by itself at startup | Open it by hand and leave it open for a minute: "Automatic start is back on" appears. If that is not enough and the menu has **Dreamware > Automatic start**, press X on it: step [D1](#d1-press-turn-on) |
+| The PSVITA lock screen comes back at every startup | Press X on **Dreamware > PSVITA lock screen**, choose **Try again** and restart the PSVITA |
 | "PS button off" | Try again from **Dreamware > PS button**. Meanwhile, in game, Start and Select together act as the PS button; pressed twice they open the Dreamware menu |
 | Numbers (FPS, CPU) or a menu with clock speeds appear on the screen | It is PSVshell, an extra installed by VitaDeploy. **Select and Down** together, one or more times, closes it. Select and Up opens it again. Do not change the clock speeds: Dreamware does not need it |
 | Wi-Fi keeps dropping, or drops when the screen dims | Step [A10](#a10-fix-wi-fi-and-clock) |

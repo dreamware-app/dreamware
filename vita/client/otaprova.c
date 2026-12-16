@@ -4604,7 +4604,7 @@ int dwota_seconda_prepare(const char *args, uint64_t t0a_us, int *flag, int *att
 	SceIoStat st;
 	if (sceIoGetstat(DW_AGG_EBOOT, &st) < 0) {
 		DW_LOGW("otaprova: seconda rifiutato: Dreamware Aggiornamento (DRMW00002) non installato: la prima volta si "
-		        "installa a mano con VitaShell (docs/DA_FARE.md)");
+		        "installa a mano con VitaShell");
 		return -1;
 	}
 	/* almeno dwboot 11 (DW_DWBOOT_MINIMO; 12 ha le stesse regole più la misura, 13 le corregge per app sospese,

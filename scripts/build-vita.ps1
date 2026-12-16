@@ -185,9 +185,9 @@ if ($Uscita) {
     if ($senzaImmagini) { $mancano += "le immagini di bolla e pagina ($($senzaImmagini -join ' e '))" }
     $indirizzoStabile = Leggi-IndirizzoStabile
     if (-not $indirizzoStabile) { $mancano += "l'indirizzo del canale stabile (dw_ota_canale_repo in core\src\ota_piano.c)" }
-    if (-not (Test-Path "$root\chiavi\ota-principale.pub.pem")) { $mancano += 'la chiave principale (chiavi\ota-principale.pub.pem, docs/FIRMA.md 5.5)' }
+    if (-not (Test-Path "$root\chiavi\ota-principale.pub.pem")) { $mancano += 'la chiave principale (chiavi\ota-principale.pub.pem)' }
     # senza la riserva, persa o rubata la principale, questa versione non si aggiorna piu' e non riceve la revoca
-    if (-not (Test-Path "$root\chiavi\ota-riserva.pub.pem")) { $mancano += 'la chiave di riserva (chiavi\ota-riserva.pub.pem, docs/FIRMA.md 5.5)' }
+    if (-not (Test-Path "$root\chiavi\ota-riserva.pub.pem")) { $mancano += 'la chiave di riserva (chiavi\ota-riserva.pub.pem)' }
     if ($mancano) { throw "-Uscita: non e' una build da pubblicare. Mancano: $($mancano -join '; ')" }
     # sotto la 10 no: una PSVITA delle prove ha gia' visto la 5 o la 6 e rifiuterebbe l'aggiornamento dopo
     if ([IO.File]::ReadAllText("$root\CMakeLists.txt") -cnotmatch '(?m)^set\(DW_SERIE ([0-9]+)\)') { throw 'DW_SERIE non trovata nel CMakeLists.txt' }
@@ -230,6 +230,10 @@ if ($ProvaFormato) { $quale += ", formato dei dati $ProvaFormato dichiarato" }
 if ($ProvaDwps) { $quale += ", dwps $ProvaDwps" }
 if ($ProvaDwboot) { $quale += ", dwboot $ProvaDwboot" }
 Write-Host "build $quale in $BuildDir (SOURCE_DATE_EPOCH $env:SOURCE_DATE_EPOCH, $come)"
+# Mbed TLS 3.6.8 nostra, in build-mbedtls\vita: la prima volta scripts\mbedtls.ps1 la scarica (SHA-256 controllata) e la
+# compila. Quella di VitaSDK (3.6.5) non si usa piu': CMake si ferma se la versione non e' quella giusta
+& "$PSScriptRoot\mbedtls.ps1"
+if ($LASTEXITCODE -ne 0) { throw 'Mbed TLS non pronta (scripts\mbedtls.ps1)' }
 $toolchain = ($env:VITASDK -replace '\\', '/') + '/share/vita.toolchain.cmake'
 cmake -S $root -B $BuildDir -G Ninja "-DCMAKE_TOOLCHAIN_FILE=$toolchain" "-DDW_SVILUPPO=$sviluppo" `
     "-DDW_PROVA_SERIE=$serieCmake" "-DDW_PROVA_AGGIORNA=$aggiornaCmake" `
@@ -277,6 +281,12 @@ foreach ($name in @('dwclient', 'dwaggiorna')) {
     $chiaveC = ($dati.IndexOf($chiaveProva, [StringComparison]::Ordinal) -ge 0)
     foreach ($p in $paroleMai) {
         if ($dati.IndexOf($p, [StringComparison]::Ordinal) -ge 0) { throw "${name}: contiene `"$p`", vietata in tutte le build" }
+    }
+    # Mbed TLS: la 3.6.8 di scripts\mbedtls.ps1, mai la 3.6.5 di VitaSDK. I nomi dei suoi file restano nei messaggi di debug
+    # del TLS, quindi si vedono solo in Dreamware: Dreamware Update usa solo la crittografia
+    if ($dati.IndexOf('mbedtls-3.6.5/', [StringComparison]::Ordinal) -ge 0) { throw "${name}: contiene Mbed TLS 3.6.5 di VitaSDK" }
+    if ($name -eq 'dwclient' -and $dati.IndexOf('mbedtls-3.6.8/library/', [StringComparison]::Ordinal) -lt 0) {
+        throw 'dwclient: Mbed TLS 3.6.8 non trovata nel programma'
     }
     if ($name -eq 'dwaggiorna') {
         foreach ($p in $paroleAggiorna) {

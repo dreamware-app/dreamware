@@ -147,6 +147,7 @@ typedef struct {
 	void *cancel_user;
 	/* statistiche (diagnostica, nessun contenuto) */
 	uint32_t sent, received, resent, ignored, acked;
+	uint32_t send_errors; /* invii falliti: il frame resta in coda e conta come un tentativo (controllo 1.0, A3) */
 	uint8_t rx[DW_RUDP_MAX_PACKET];
 } dw_rudp;
 

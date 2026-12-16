@@ -93,8 +93,8 @@ Puoi scambiare L e R con L1 e R1 (**In gioco > Tasti dorsali**) e spostare le zo
 |---|---|
 | **Console** | Le tue PS5, Aggiungi una PS5, Account PSN |
 | **In gioco** | Qualità video, Immagine senza tearing, Statistiche a schermo, Microfono, Soglia del microfono, Tasti dorsali, Touch posteriore |
-| **PSVITA** | Spegni, Riavvia, Luminosità, Impostazioni della PSVITA (Wi-Fi, Bluetooth, ora) |
-| **Dreamware** | Tema (Grafite o Grigio PS1), Lingua, suoni, sfondo, Aggiornamenti, Controllo automatico, Cancella i miei dati, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
+| **PSVITA** | Spegni la PSVITA, Riavvia la PSVITA, Luminosità, Impostazioni della PSVITA (Wi-Fi, Bluetooth, ora) |
+| **Dreamware** | Tema (Grafite o Grigio PS1), Lingua, Suoni dei menu, Sfondo animato, Aggiornamenti, Controllo automatico, Cancella i miei dati, Licenza, Crediti. Apertura automatica c'è solo finché non è attiva |
 
 | In gioco | PSVITA |
 |---|---|

@@ -439,3 +439,42 @@ TEST(test_video_unneeded)
 	CHECK(f.delivered == a.delivered && f.frames_lost == a.frames_lost);
 	CHECK(f.rx < a.rx && f.lost > a.lost);
 }
+
+/* Frame di 300 unità (280 sorgenti e 20 di FEC) senza la sorgente 270 (controllo 1.0, A7): oltre la 256ª unità la FEC
+ * non ripara, quindi il frame è perso e non va consegnato con i dati vecchi. Lo stesso frame intero si consegna. */
+static void send_big(dw_video *v, uint16_t frame, unsigned unit)
+{
+	enum { K = 280, M = 20 };
+	uint8_t p[0x15 + 16];
+	memset(p, 0, sizeof(p));
+	p[0] = 0x02;
+	p[3] = (uint8_t)(frame >> 8);
+	p[4] = (uint8_t)frame;
+	uint32_t d = (uint32_t)unit << 21 | (uint32_t)(K + M - 1) << 10 | M;
+	p[5] = (uint8_t)(d >> 24);
+	p[6] = (uint8_t)(d >> 16);
+	p[7] = (uint8_t)(d >> 8);
+	p[8] = (uint8_t)d;
+	p[9] = 0x03;
+	memset(p + 0x17, (int)(unit & 0x7f) + 1, 14); /* i primi due byte: riempimento 0 */
+	dw_video_packet(v, p, sizeof(p), 0x15);
+}
+
+TEST(test_video_oltre_256)
+{
+	static dw_video v;
+	stats_sink st;
+	memset(&st, 0, sizeof(st));
+	CHECK(dw_video_init(&v, NULL, NULL, &st) == DW_OK);
+	for (unsigned u = 0; u < 300; u++)
+		send_big(&v, 1, u);
+	send_big(&v, 2, 0); /* chiude il frame 1 */
+	CHECK(v.frames_ok == 1 && v.frames_lost == 0);
+	for (unsigned u = 0; u < 300; u++)
+		if (u != 270)
+			send_big(&v, 3, u);
+	send_big(&v, 4, 0);
+	CHECK(v.frames_ok == 1); /* prima della correzione: 2, con i dati del frame 1 al posto della 270 */
+	CHECK(v.frames_lost >= 2); /* il 2 (una sola unità) e il 3 */
+	dw_video_free(&v);
+}

@@ -92,7 +92,7 @@ You can swap L and R with L1 and R1 (**In-game > Shoulder buttons**) and move th
 |---|---|
 | **Console** | Your PS5 consoles, Add a PS5, PSN account |
 | **In-game** | Video quality, Tear-free image, On-screen stats, Microphone, Microphone threshold, Shoulder buttons, Rear touch pad |
-| **PSVITA** | Turn off, Restart, Brightness, PSVITA settings (Wi-Fi, Bluetooth, clock) |
+| **PSVITA** | Turn off the PSVITA, Restart the PSVITA, Brightness, PSVITA settings (Wi-Fi, Bluetooth, clock) |
 | **Dreamware** | Theme (Graphite or PS1 Gray), Language, Menu sounds, Animated background, Updates, Automatic check, Delete my data, License, Credits. Automatic start is there only until it is on |
 
 | In-game | PSVITA |

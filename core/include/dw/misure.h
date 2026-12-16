@@ -81,6 +81,11 @@ static inline bool dw_dentro(dw_rett r, int x, int y)
  * alla 1.4) e la fine del "%" della batteria, che ha 2 px d'aria suoi */
 #define DW_XMB_SINISTRA 41
 #define DW_XMB_DESTRA 39
+/* La fascia dei suggerimenti in basso, a vista negli stessi margini della barra in alto (richiesta dell'utente, 2026-12-16): il
+ * primo simbolo parte dove partono i quadratini (il simbolo ha 2 px d'aria a sinistra nel suo posto), l'ultimo testo finisce
+ * dove finisce la "%" della batteria. Fino alla 1.5: 48 px da sinistra e il "cerca le PS5" più largo a 48 da destra */
+#define DW_XMB_FASCIA_X (DW_XMB_SINISTRA - 2)
+#define DW_XMB_FASCIA_FINE (DW_SCHERMO_W - DW_XMB_DESTRA)
 #define DW_XMB_GRUPPI 10     /* in alto a destra, fra i gruppi Wi-Fi, ora e batteria (24 fino alla 1.4; l'utente: più vicini) */
 
 /* Messaggio degli aggiornamenti: prende il posto di una voce intera (la seconda sotto la barra) o di due (le prime due).

@@ -70,7 +70,7 @@ static uint8_t g_pezzo[CLI_PEZZO + sizeof(PRIVATA)];
 static void uso_ota(void)
 {
 	fprintf(stderr,
-	        "Uso (aggiornamenti OTA, docs/FIRMA.md):\n"
+	        "Uso (aggiornamenti OTA):\n"
 	        "  dwcli ota-manifesto --dir CARTELLA --canale stabile|prova --data AAAA-MM-GG --tag TAG\n"
 	        "        --da-serie-minima N [--nota-it TESTO]... [--nota-en TESTO]... [--ritirate N,N]\n"
 	        "        [--revoca HEX]... [--chiave-pub FILE.pem] [--out FILE]\n"
@@ -349,7 +349,7 @@ static bool chiave_pem(const char *path, uint8_t der[DW_P256_SPKI_SIZE], uint8_t
 	if (e == DW_ERR_REFUSED) {
 		fprintf(stderr,
 		        "%s: contiene \"PRIVATE\": RIFIUTATO. Qui va solo la chiave PUBBLICA (openssl pkey -in X.key.pem "
-		        "-pubout -out X.pub.pem, docs/FIRMA.md)\n",
+		        "-pubout -out X.pub.pem)\n",
 		        path);
 		return false;
 	}
@@ -750,7 +750,7 @@ static int ota_manifesto(int argc, char **argv)
 		else
 			printf("ATTENZIONE: c'è un manifest.sig di prima: non vale per questo manifest.txt, va rifatto.\n");
 	}
-	printf("Se il riassunto è giusto, firmare (docs/FIRMA.md), sempre con -out e mai con '>':\n"
+	printf("Se il riassunto è giusto, firmare, sempre con -out e mai con '>':\n"
 	       "  openssl dgst -sha256 -sign CHIAVE.key.pem -sigopt nonce-type:1 -out manifest.sig manifest.txt\n"
 	       "poi: dwcli ota-verifica --dir CARTELLA%s\n",
 	       g_m2.canale == DW_OTA_CANALE_STABILE ? " --pubblica" : "");

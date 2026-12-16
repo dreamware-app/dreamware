@@ -99,9 +99,30 @@ dw_ota_genera_radici("${PROJECT_SOURCE_DIR}/third_party/ca-certs/ota-ca.pem"
   "${CMAKE_CURRENT_BINARY_DIR}/generato/dw_ota_radici.h")
 target_include_directories(dwcore PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generato)
 
-# Mbed TLS 3.6 (Apache-2.0): MSYS2 UCRT64 e VitaSDK lo installano nei percorsi standard.
-# L'ordine conta per le librerie statiche: TLS usa X.509, X.509 usa crypto.
-target_link_libraries(dwcore PUBLIC mbedtls mbedx509 mbedcrypto)
+# Mbed TLS (Apache-2.0). Sulla PSVITA la 3.6.8 compilata da scripts/mbedtls.ps1 in build-mbedtls/vita (la chiama
+# scripts/build-vita.ps1): quella di VitaSDK è la 3.6.5, con difetti corretti dopo. Sul PC quella di MSYS2 UCRT64 nei
+# percorsi standard, oppure, con -DDW_MBEDTLS_DIR=<progetto>/build-mbedtls/pc (scripts/mbedtls.ps1 -Pc), la stessa
+# della PSVITA. L'ordine conta per le librerie statiche: TLS usa X.509, X.509 usa crypto.
+set(DW_MBEDTLS_VERSIONE 3.6.8)
+if(VITA AND NOT DW_MBEDTLS_DIR)
+  set(DW_MBEDTLS_DIR "${PROJECT_SOURCE_DIR}/build-mbedtls/vita")
+endif()
+if(DW_MBEDTLS_DIR)
+  set(_info "${DW_MBEDTLS_DIR}/include/mbedtls/build_info.h")
+  set(_v "")
+  if(EXISTS "${_info}")
+    file(STRINGS "${_info}" _v REGEX "#define MBEDTLS_VERSION_STRING ")
+  endif()
+  if(NOT _v MATCHES "\"${DW_MBEDTLS_VERSIONE}\"")
+    message(FATAL_ERROR "Mbed TLS ${DW_MBEDTLS_VERSIONE} non trovata in ${DW_MBEDTLS_DIR}: prima scripts/mbedtls.ps1")
+  endif()
+  target_include_directories(dwcore BEFORE PUBLIC "${DW_MBEDTLS_DIR}/include")
+  target_link_libraries(dwcore PUBLIC "${DW_MBEDTLS_DIR}/lib/libmbedtls.a" "${DW_MBEDTLS_DIR}/lib/libmbedx509.a"
+    "${DW_MBEDTLS_DIR}/lib/libmbedcrypto.a")
+  message(STATUS "Mbed TLS ${DW_MBEDTLS_VERSIONE} da ${DW_MBEDTLS_DIR}")
+else()
+  target_link_libraries(dwcore PUBLIC mbedtls mbedx509 mbedcrypto)
+endif()
 
 if(WIN32)
   target_link_libraries(dwcore PUBLIC ws2_32 iphlpapi bcrypt)

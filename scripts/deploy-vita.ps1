@@ -90,7 +90,7 @@ Remove-Item $zip
 $installed = ($LASTEXITCODE -eq 0) -and -not $Reinstall
 if ($TitleId -eq 'DRMW00002' -and -not $installed) {
     # il ramo promote caricherebbe i file in ux0:data/dreamware/, la cartella dei segreti
-    throw "Prima installazione di DRMW00002: va fatta a mano con VitaShell (docs/DA_FARE.md); questo script la aggiorna dopo"
+    throw "Prima installazione di DRMW00002: va fatta a mano con VitaShell (il VPK, come nella guida); questo script la aggiorna dopo"
 }
 
 if ($SoloFtp -and -not $installed) {

@@ -81,5 +81,5 @@ foreach ($a in $app) {
 }
 & "$PSScriptRoot\controlla-plugin.ps1" -Cartella (Join-Path $out 'dreamware') -Pubblica:$Pubblica
 if ($Pubblica) { $canale = 'stabile' } else { $canale = 'prova' }
-Write-Host "Prossimo passo: dwcli ota-manifesto --dir `"$out`" --canale $canale --data AAAA-MM-GG --tag TAG --da-serie-minima N (docs/FIRMA.md)"
+Write-Host "Prossimo passo: dwcli ota-manifesto --dir `"$out`" --canale $canale --data AAAA-MM-GG --tag TAG  --da-serie-minima N"
 exit 0

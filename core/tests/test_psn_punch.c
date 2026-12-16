@@ -1211,3 +1211,85 @@ TEST(test_stream_mtu_on_wire)
 		dw_sock_close(ctrl);
 	}
 }
+
+/* Qualcuno manda richieste da 88 byte ogni 50 ms senza mai smettere (controllo 1.0, A4): idle si chiama lo stesso
+ * almeno ogni ~100 ms, e l'annullamento chiesto a 3 s ferma il collegamento. Prima idle si chiamava solo nel silenzio
+ * e tutto restava fermo finché l'altro smetteva (qui 12 s). */
+typedef struct {
+	fake_console *f;
+	uint16_t porta; /* del client */
+	volatile int basta;
+} inondazione;
+
+static void inonda(void *arg)
+{
+	inondazione *in = (inondazione *)arg;
+	struct sockaddr_in a;
+	dw_addr_ipv4("127.0.0.1", in->porta, &a);
+	uint8_t q[88];
+	const uint8_t rid[5] = {1, 2, 3, 4, 5};
+	dw_psn_punch_build_request(&in->f->ids, rid, q);
+	uint64_t t0 = dw_time_ms();
+	while (!in->basta && dw_time_ms() - t0 < 12000) {
+		dw_sock_sendto(in->f->sock, q, sizeof(q), &a);
+		dw_sleep_ms(50);
+	}
+}
+
+static uint64_t g_inonda_t0;
+static int g_inonda_idle;
+static bool fc_idle_annulla(void *user)
+{
+	g_inonda_idle++;
+	fc_idle(user);
+	return dw_time_ms() - g_inonda_t0 > 3000;
+}
+
+TEST(test_psn_punch_inondata)
+{
+	CHECK(dw_net_init() == DW_OK);
+	static fake_console f;
+	memset(&f, 0, sizeof(f));
+	f.sock = udp_local(&f.addr);
+	CHECK(dw_sock_valid(f.sock));
+	if (!dw_sock_valid(f.sock))
+		return;
+	f.ids.sid_local = 4660;
+	for (int i = 0; i < 20; i++)
+		f.ids.hashed_local[i] = (uint8_t)(0xA0 + i);
+	memcpy(f.own_rid, "\x09\x08\x07\x06\x05", 5);
+	snprintf(f.console_offer, sizeof(f.console_offer),
+	         "{\"action\":\"OFFER\",\"reqId\":1,\"error\":0,\"connRequest\":{\"sid\":4660,\"peerSid\":0,"
+	         "\"skey\":\"AAAAAAAAAAAAAAAAAAAAAA==\",\"natType\":2,\"candidate\":["
+	         "{\"type\":\"LOCAL\",\"addr\":\"127.0.0.1\",\"mappedAddr\":\"0.0.0.0\",\"port\":%u,\"mappedPort\":0}],"
+	         "\"defaultRouteMacAddr\":\"aa:bb:cc:dd:ee:ff\",\"localPeerAddr\":,"
+	         "\"localHashedId\":\"oKGio6SlpqeoqaqrrK2ur7CxsrM=\"}}",
+	         (unsigned)ntohs(f.addr.sin_port));
+	fc_push(&f, f.console_offer);
+	static dw_psn_punch p;
+	CHECK(dw_psn_punch_init(&p, 1234567) == DW_OK);
+	struct sockaddr_in route;
+	dw_addr_ipv4("127.0.0.1", 9, &route);
+	CHECK(dw_psn_punch_open(&p, &route, NULL, 0, 100) == DW_OK);
+	f.our_port = p.local_port;
+	static inondazione in;
+	in.f = &f;
+	in.porta = p.local_port;
+	in.basta = 0;
+	dw_thread *th = dw_thread_start("inonda", inonda, &in, 64 * 1024);
+	CHECK(th != NULL);
+	dw_psn_signal sig = {&f, fc_send, fc_next, fc_idle_annulla};
+	g_inonda_t0 = dw_time_ms();
+	g_inonda_idle = 0;
+	dw_err e = dw_psn_punch_run(&p, &sig);
+	uint32_t ms = (uint32_t)(dw_time_ms() - g_inonda_t0);
+	in.basta = 1;
+	if (th)
+		dw_thread_join(th);
+	CHECK(e == DW_ERR_CANCELLED);
+	CHECK(ms < 4500);
+	CHECK(g_inonda_idle >= 20); /* circa uno ogni 100 ms per 3 s */
+	CHECK(p.post_requests > 0); /* la console era scelta e si rispondeva */
+	dw_psn_punch_close(&p);
+	dw_sock_close(f.sock);
+}

@@ -119,7 +119,7 @@ static void usage(void)
 	        "        SESSION_ID, oppure N s di stream dopo il primo fotogramma (riepilogo di frame e\n"
 	        "        Mbit/s); --riposo rimette la PS5 a riposo (GOTO_BED) alla fine; --si non chiede\n"
 	        "        conferma\n"
-	        "Aggiornamenti OTA, rilasci (docs/FIRMA.md):\n"
+	        "Aggiornamenti OTA, rilasci:\n"
 	        "  dwcli ota-manifesto --dir CARTELLA --canale stabile|prova --data AAAA-MM-GG --tag TAG\n"
 	        "        --da-serie-minima N [--nota-it TESTO]... [--nota-en TESTO]... [--ritirate N,N]\n"
 	        "        [--revoca HEX]... [--chiave-pub FILE.pem] [--out FILE]\n"
@@ -181,7 +181,7 @@ static int cmd_register(const char *ip, const char *pin_s, const char *account, 
 	uint8_t acc[DW_PSN_ACCOUNT_ID_SIZE];
 	if (dw_account_id_parse(account, acc) != DW_OK) {
 		fprintf(stderr, "ID account non valido: serve il base64 di 8 byte (12 caratteri, es. \"ASNFZ4mrze8=\").\n"
-		                "Si ottiene con scripts\\psn-account-id.ps1\n");
+		                "È l'ID dell'account PSN, lo stesso che Dreamware salva dopo l'accesso con il telefono\n");
 		return 2;
 	}
 

@@ -408,9 +408,12 @@ dw_err dw_rudp_send_frame(dw_rudp *r, const uint8_t *frame, size_t len)
 	size_t n = dw_rudp_build_data(c, frame, len, slot->buf, sizeof(slot->buf));
 	if (n == 0)
 		return DW_ERR_BUFFER;
-	dw_err e = send_raw(r, slot->buf, n);
-	if (e != DW_OK)
-		return e;
+	/* invio fallito (rete che si riaggancia, coda piena): il frame resta in coda e riparte con le ritrasmissioni. Prima
+	 * un solo errore chiudeva la partita via Internet (controllo 1.0, A3); si chiude dopo DW_RUDP_RESEND_MAX invii */
+	if (send_raw(r, slot->buf, n) != DW_OK) {
+		r->send_errors++;
+		DW_LOGW("rudp: invio fallito, si riprova (errori finora: %u)", (unsigned)r->send_errors);
+	}
 	slot->used = true;
 	slot->seq = (uint16_t)(c + 1);
 	slot->len = (uint16_t)n;
@@ -442,8 +445,8 @@ dw_err dw_rudp_service(dw_rudp *r)
 			DW_LOGW("rudp: frame mai confermato dopo %d invii", DW_RUDP_RESEND_MAX);
 			continue;
 		}
-		if (send_raw(r, p->buf, p->len) != DW_OK)
-			return DW_ERR_NETWORK;
+		if (send_raw(r, p->buf, p->len) != DW_OK) /* conta come un tentativo: vedi dw_rudp_send_frame */
+			r->send_errors++;
 		p->tries++;
 		p->last_ms = now;
 		r->resent++;

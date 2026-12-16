@@ -14,7 +14,7 @@ Code comments, script messages and tool output are in Italian. The scripts are w
 | Git | in the PATH | any recent version |
 | [MSYS2](https://www.msys2.org) | `C:\msys64` | in the UCRT64 shell: `pacman -S mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-mbedtls` |
 | [Node.js](https://nodejs.org), optional | in the PATH | any recent version. It checks the images of the two bubbles and makes the copy of Dreamware Update that travels inside Dreamware's package (`update/`); without it the build only gives a warning, the copy is missing and you install both packages by hand |
-| [VitaSDK](https://vitasdk.org), only for the PSVITA apps | `C:\dev\vitasdk`, or the folder in `VITASDK` | with `vdpm`: `mbedtls opus taihen libvita2d` and what they depend on (FreeType, libpng, libjpeg-turbo, zlib, bzip2) |
+| [VitaSDK](https://vitasdk.org), only for the PSVITA apps | `C:\dev\vitasdk`, or the folder in `VITASDK` | with `vdpm`: `opus taihen libvita2d` and what they depend on (FreeType, libpng, libjpeg-turbo, zlib, bzip2). Mbed TLS is built by the scripts, see below |
 
 The published versions are built with VitaSDK 2026.08.1 (GCC 15.2.0).
 
@@ -53,6 +53,10 @@ powershell -ExecutionPolicy Bypass -File scripts\build-vita.ps1 -Pubblica
 |---|---|---|
 | no options | `build-vita` | development: includes the test tools and the test key |
 | `-Pubblica` | `build-vita-pubblica` | public: the same as the published versions |
+
+The first build also prepares Mbed TLS 3.6.8 in `build-mbedtls` (`scripts/mbedtls.ps1`): it downloads the authors' archive
+(5.6 MB, the SHA-256 is checked), applies the small PSVITA changes in `third_party/mbedtls` and builds it. VitaSDK comes with 3.6.5,
+which the apps no longer use. Without internet, put `mbedtls-3.6.8.tar.bz2` in `build-mbedtls` first.
 
 The packages are in the `vita` folder inside the build folder: `dwclient.vpk` is Dreamware (`DRMW00001`), `dwaggiorna.vpk` is Dreamware Update (`DRMW00002`). On the version page they
 are called `dreamware.vpk` and `dreamware-update.vpk`.

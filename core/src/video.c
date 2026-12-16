@@ -137,6 +137,10 @@ static void try_complete(dw_video *v)
 			source_missing = true;
 		erasures[ne++] = i;
 	}
+	/* frame oltre DW_FEC_MAX_UNITS: le sorgenti dopo la 256ª si guardano lo stesso, se no una mancante passava per
+	 * arrivata con i dati del frame prima (controllo 1.0, A7). La FEC lì non ripara: frame perso */
+	for (unsigned i = DW_FEC_MAX_UNITS; i < v->k && !source_missing; i++)
+		source_missing = !v->have[i];
 	if (!source_missing) {
 		deliver(v, false);
 		return;

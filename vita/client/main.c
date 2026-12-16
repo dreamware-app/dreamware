@@ -351,6 +351,16 @@ static void on_host(const dw_discovery_host *h, void *user)
 		memset(c, 0, sizeof(*c));
 		snprintf(c->host_id, sizeof(c->host_id), "%s", h->host_id);
 	}
+	/* Elenco pieno (8): si riusa sul posto una voce non registrata che non risponde più. Prima chi rispondeva alla
+	 * ricerca con host-id inventati riempiva l'elenco e la PS5 vera non entrava fino al riavvio (controllo 1.0, A5). Le
+	 * voci non si tolgono e non si spostano: play() e register_console lavorano con il loro numero */
+	for (int i = 0; i < C.n && !c; i++)
+		if (!C.c[i].registered && C.c[i].state == ST_UNKNOWN) {
+			DW_LOGI("ui: elenco delle PS5 pieno, posto %d riusato per una PS5 nuova", i);
+			c = &C.c[i];
+			memset(c, 0, sizeof(*c));
+			snprintf(c->host_id, sizeof(c->host_id), "%s", h->host_id);
+		}
 	if (c) {
 		snprintf(c->name, sizeof(c->name), "%s", h->host_name[0] ? h->host_name : "PS5");
 		snprintf(c->addr, sizeof(c->addr), "%s", h->addr);
@@ -1646,14 +1656,14 @@ static void draw_xmb(void)
 	unsigned ha = (unsigned)lroundf(230.0f * (1.0f - dw_ease_out(T.cur.centro ? 0.0f : toast_level())));
 	g_on_band = true;
 	if (ha > 0)
-		draw_hint(UIG_F_SMALL, 48, UIG_H - 18, TXT(TX_MUOVI_O_TOCCO_SCEGLI), g_th->band_text, ha);
+		draw_hint(UIG_F_SMALL, DW_XMB_FASCIA_X, UIG_H - 18, TXT(TX_MUOVI_O_TOCCO_SCEGLI), g_th->band_text, ha);
 	g_search_hint_x = -1; /* senza il suggerimento in vista niente tocco, neanche sul bordo */
-	if (g_lista.cat == 0 && ha > 0) { /* a destra, sempre allo stesso posto: si tocca anche */
-		/* il posto non cambia quando comincia la ricerca: è quello della scritta più larga (dipende dalla lingua) */
-		const int h1 = hint_width(UIG_F_SMALL, TXT(TX_RICERCA_IN_CORSO)), h2 = hint_width(UIG_F_SMALL, TXT(TX_CERCA_LE_PS5));
-		int hx = UIG_W - 48 - (h1 > h2 ? h1 : h2);
-		draw_hint(UIG_F_SMALL, hx, UIG_H - 18, C.searching && C.search_manual ? TXT(TX_RICERCA_IN_CORSO) : TXT(TX_CERCA_LE_PS5),
-		          g_th->band_text, ha);
+	if (g_lista.cat == 0 && ha > 0) { /* a destra: si tocca anche */
+		/* la scritta finisce sempre al margine destro, in tutte e due le lingue; quando comincia la ricerca il triangolo si
+		 * sposta con la scritta più larga o più stretta (fino alla 1.5 restava fermo e "cerca le PS5" finiva prima) */
+		const char *ht = C.searching && C.search_manual ? TXT(TX_RICERCA_IN_CORSO) : TXT(TX_CERCA_LE_PS5);
+		int hx = DW_XMB_FASCIA_FINE - hint_width(UIG_F_SMALL, ht);
+		draw_hint(UIG_F_SMALL, hx, UIG_H - 18, ht, g_th->band_text, ha);
 		if (ha > 115)
 			g_search_hint_x = hx; /* coperto dal popup non si tocca */
 	}
@@ -4536,6 +4546,7 @@ static void offer_reregister(int idx, const char *why)
 }
 
 static void psn_login_flow(void);
+static bool account_c_e(void);
 #if DW_STRUMENTI
 static bool g_force_psn; /* prova dal PC (playpsn N): percorso via Internet anche in casa */
 /* prova dal PC "rcvbuf N": buffer di ricezione dello stream (0 = il più grande, di serie;
@@ -4794,8 +4805,14 @@ static void psn_fail_message(const dws_state *s)
 				psn_login_flow();
 			return;
 		}
-		dialog4_t d = {TXT(TX_RIFAI_L_ACCESSO_ALL_ACCOUNT_PSN), TXT(TX_SONY_NON_ACCETTA_PIU_L_ACCESSO),
-		               TXT(TX_RIFALLO_CON_IL_TELEFONO_CI), NULL, TXT(TX_RIFAI_L_ACCESSO), TXT(TX_PIU_TARDI), NULL, false, NULL, false};
+		/* Accesso ancora buono (nessun rinnovo rifiutato da Sony): un 403 da una rete filtrata, o un 401 con il rinnovo
+		 * fallito per la rete, non vuol dire che l'accesso sia da rifare. Il tasto resta (controllo 1.0, B7) */
+		const bool buono = dwp_get_state() == DWP_LINKED;
+		dialog4_t d = {TXT(buono ? TX_PSN_NON_HA_ACCETTATO_LA : TX_RIFAI_L_ACCESSO_ALL_ACCOUNT_PSN),
+		               TXT(buono ? TX_L_ACCESSO_SALVATO_C_E_ANCORA : TX_SONY_NON_ACCETTA_PIU_L_ACCESSO),
+		               TXT(buono ? TX_SE_SUCCEDE_ANCORA_CAMBIA_RETE : TX_RIFALLO_CON_IL_TELEFONO_CI), NULL, TXT(TX_RIFAI_L_ACCESSO),
+		               TXT(TX_PIU_TARDI), NULL, false, NULL, false};
+		DW_LOGI("gioco: PSN ha rifiutato la richiesta, accesso salvato %s", buono ? "ancora buono" : "da rifare");
 		if (confirm(&d))
 			psn_login_flow();
 		return;
@@ -6469,6 +6486,7 @@ static void psn_login_flow(void)
 	 * aggiornamenti si ferma e si aspetta; finché si è qui dentro non ne parte un altro (il ciclo del menu è fermo) */
 	dwo_rete_ferma();
 	while ((dwp_refresh_busy() || dwo_rete_occupata()) && !g_quit) {
+		lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 		wait_lock_input();
 		frame(overlay_login_wait, (void *)TXT(TX_CONTROLLO_L_ACCESSO));
 	}
@@ -6529,6 +6547,7 @@ static void psn_login_flow(void)
 		}
 		/* un rinnovo all'accensione ancora in corso finisce prima (stesso file) */
 		while (dwp_refresh_busy() && !g_quit) {
+			lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 			wait_lock_input();
 			frame(overlay_login_wait, NULL);
 		}
@@ -6539,6 +6558,7 @@ static void psn_login_flow(void)
 			continue;
 		}
 		while (dwp_login_busy() && !g_quit) {
+			lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 			wait_lock_input(); /* standby durante lo scambio: lo sblocco risponde anche qui */
 			frame(overlay_login_wait, NULL);
 		}
@@ -6566,7 +6586,11 @@ static void psn_login_flow(void)
 					offer_reregister_all(0);
 				}
 			}
-			if (res.saved)
+			if (res.saved && !res.account_ok && !account_c_e())
+				/* Sony non ha dato l'ID subito dopo l'accesso: senza, la registrazione con il PIN chiederebbe di nuovo
+				 * l'account. Prima diceva solo "collegato" (controllo 1.0, B4) */
+				toast(TOAST_WARN, TXT(TX_ACCESSO_RIUSCITO_SENZA_L_ID));
+			else if (res.saved)
 				toast(TOAST_OK, TXT(TX_ACCOUNT_PSN_COLLEGATO_ORA_PUOI));
 			else
 				toast(TOAST_WARN, TXT(TX_ACCESSO_RIUSCITO_MA_NON_SALVATO));
@@ -6608,6 +6632,7 @@ static void psn_unlink_confirm(void)
 	if (confirm(&d)) {
 		/* il rinnovo in corso finisce prima (dwp_unlink aspetta lo stesso blocco) */
 		while (dwp_refresh_busy() && !g_quit) {
+			lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 			wait_lock_input();
 			frame(overlay_login_wait, (void *)TXT(TX_CONTROLLO_L_ACCESSO));
 		}
@@ -6743,6 +6768,17 @@ static void register_console(int idx, bool again)
 	cons_unlock();
 	if (!valid)
 		return;
+	if (!account_c_e() && g_account_esito == SGR_MANCA) {
+		/* l'ID ricavato con un rinnovo dopo un accesso senza ID sta solo con i token: si copia qui, dove la registrazione lo
+		 * legge (controllo 1.0, E5) */
+		char b64[48];
+		if (dwp_account_id(b64, sizeof(b64))) {
+			const bool salvato = account_save(b64);
+			g_account_set = g_account_set || salvato;
+			DW_LOGI("psn: ID account preso dall'accesso PSN per la registrazione: %s", salvato ? "salvato" : "NON salvato");
+		}
+		dw_psn_wipe(b64, sizeof(b64));
+	}
 	if (!account_c_e()) {
 		if (g_account_esito == SGR_NON_ADESSO) { /* c'è: rifare l'accesso non serve */
 			ott_finestra f;
@@ -6801,6 +6837,7 @@ static void register_console(int idx, bool again)
 	}
 	regist_wait_t w = {k.name, dw_time_ms()};
 	while (!R.done && !g_quit) {
+		lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 		wait_lock_input();
 		frame(overlay_regist_wait, &w);
 	}
@@ -6893,6 +6930,10 @@ static void overlay_search_wait(void *arg)
  * subito), poi la PS5 da registrare (se più d'una si sceglie nell'elenco) */
 static void register_new(void)
 {
+	if (wifi_giudizio(0) == DW_WIFI_NO) { /* prima diceva "Nessuna PS5 nuova trovata" (controllo 1.0, E7) */
+		toast(TOAST_WARN, WIFI_OFF_TOAST);
+		return;
+	}
 	unsigned my = C.search_req + 1;
 	C.search_req = my;
 	__sync_synchronize(); /* la richiesta prima del via */
@@ -6900,6 +6941,7 @@ static void register_new(void)
 	C.search_now = true;
 	uint64_t t0 = dw_time_ms();
 	while (!g_quit && (int)(C.search_served - my) < 0 && dw_time_ms() - t0 < 8000 && !power_hold_pending()) {
+		lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 		wait_lock_input();
 		frame(overlay_search_wait, NULL);
 	}
@@ -8185,6 +8227,7 @@ static void dati_cancella(void)
 	/* chi può riscrivere l'accesso finisce prima */
 	dwo_rete_ferma();
 	while ((dwp_refresh_busy() || dwp_login_busy() || dwo_rete_occupata()) && !g_quit) {
+		lock_on_resume(); /* risveglio segnato prima dello sblocco: se no il menu rimette il blocco (controllo 1.0, E7) */
 		wait_lock_input();
 		frame(overlay_login_wait, (void *)SGT_TESTI[SGT_CANCELLO][lng_lingua()]);
 	}

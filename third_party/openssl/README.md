@@ -3,8 +3,7 @@
 Due routine in assembly di [OpenSSL](https://github.com/openssl/openssl), tag `openssl-4.1.1`,
 licenza **Apache-2.0** (`LICENSE.txt`, compatibile con AGPL-3.0-or-later). Servono solo alla
 build per PS Vita (Cortex-A9 con NEON), per abbassare il costo della crittografia dello stream
-Remote Play: sul PC resta Mbed TLS. Scelta dell'utente del 2026-12-08 (vedi
-`research_notes/Decifratura hardware Vita/sintesi.md`).
+Remote Play: sul PC resta Mbed TLS.
 
 | File | Origine nell'albero di OpenSSL | Uso in Dreamware |
 |---|---|---|

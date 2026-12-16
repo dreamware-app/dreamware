@@ -68,7 +68,7 @@ if it is missing.
 Get-ChildItem check\dreamware, check\aggiorna -Recurse -File | Get-FileHash | Format-Table Hash, Path -Wrap
 ```
 
-**With our tool.** `dwcli` repeats all the checks the PSVITA does, and compares every file. [Build it](BUILD.md#the-pc-program-and-the-tests) from the source code, then:
+**With `dwcli`.** It repeats all the checks the PSVITA does, and compares every file. [Build it](BUILD.md#the-pc-program-and-the-tests) from the source code, then:
 
 ```
 dwcli ota-verifica --dir check --pubblica

@@ -1,4 +1,7 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
+#include <stdbool.h>
+#include <string.h>
+
 #include "dwtest.h"
 
 int dwtest_failures = 0;
@@ -43,6 +46,9 @@ TEST(test_mic_packet);
 TEST(test_mic_queue);
 TEST(test_mic_ctrl_payloads);
 TEST(test_stream_mic_loopback);
+TEST(test_stream_console_muta);
+TEST(test_rudp_invio_fallito);
+TEST(test_https_finto);
 TEST(test_voice_gate);
 TEST(test_voice_filter_limiter);
 TEST(test_voice_up3);
@@ -80,6 +86,7 @@ TEST(test_aplay_mode_switch);
 TEST(test_hostile_input);
 TEST(test_video_stats);
 TEST(test_video_unneeded);
+TEST(test_video_oltre_256);
 TEST(test_input_state);
 TEST(test_input_history);
 TEST(test_input_history_packet);
@@ -125,6 +132,7 @@ TEST(test_psn_msg_build_parse);
 TEST(test_psn_custom_data1_forms);
 TEST(test_psn_punch_packets);
 TEST(test_psn_punch_loopback);
+TEST(test_psn_punch_inondata);
 TEST(test_regist_psn_crypto);
 TEST(test_session_rudp_loopback);
 TEST(test_rudp_switch_frame);
@@ -346,6 +354,9 @@ static const struct {
 	{"mic_queue", test_mic_queue},
 	{"mic_ctrl_payloads", test_mic_ctrl_payloads},
 	{"stream_mic_loopback", test_stream_mic_loopback},
+	{"stream_console_muta", test_stream_console_muta},
+	{"rudp_invio_fallito", test_rudp_invio_fallito},
+	{"https_finto", test_https_finto},
 	{"voice_gate", test_voice_gate},
 	{"voice_filter_limiter", test_voice_filter_limiter},
 	{"voice_up3", test_voice_up3},
@@ -383,6 +394,7 @@ static const struct {
 	{"hostile_input", test_hostile_input},
 	{"video_stats", test_video_stats},
 	{"video_unneeded", test_video_unneeded},
+	{"video_oltre_256", test_video_oltre_256},
 	{"input_state", test_input_state},
 	{"input_history", test_input_history},
 	{"input_history_packet", test_input_history_packet},
@@ -428,6 +440,7 @@ static const struct {
 	{"psn_custom_data1_forms", test_psn_custom_data1_forms},
 	{"psn_punch_packets", test_psn_punch_packets},
 	{"psn_punch_loopback", test_psn_punch_loopback},
+	{"psn_punch_inondata", test_psn_punch_inondata},
 	{"regist_psn_crypto", test_regist_psn_crypto},
 	{"session_rudp_loopback", test_session_rudp_loopback},
 	{"rudp_switch_frame", test_rudp_switch_frame},
@@ -607,9 +620,15 @@ static const struct {
 	{"log_riservato_righe", test_log_riservato_righe},
 };
 
-int main(void)
+/* Senza argomenti tutti i test (ctest). Con argomenti solo quelli il cui nome ne contiene uno: test_core https stream */
+int main(int argc, char **argv)
 {
 	for (size_t i = 0; i < sizeof(tests) / sizeof(tests[0]); i++) {
+		bool scelto = argc < 2;
+		for (int a = 1; a < argc && !scelto; a++)
+			scelto = strstr(tests[i].name, argv[a]) != NULL;
+		if (!scelto)
+			continue;
 		int before = dwtest_failures;
 		tests[i].fn();
 		printf("%-28s %s\n", tests[i].name, dwtest_failures == before ? "ok" : "FALLITO");

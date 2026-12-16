@@ -754,8 +754,9 @@ static dw_err rudp_datagram(dw_session *s, const dw_rudp_msg *msgs, int k)
 	}
 	if (ack) {
 		s->rudp_remote = top_remote;
+		/* conferma non partita: la console rimanda i dati e si conferma la volta dopo (controllo 1.0, A3) */
 		if (dw_rudp_send_ack(s->rudp, top_remote) != DW_OK)
-			return link_lost(s, DW_SESSION_BROKEN);
+			s->rudp->send_errors++;
 	}
 	if (finish) {
 		dw_err e = process_frames(s); /* prima i frame arrivati insieme al FINISH */

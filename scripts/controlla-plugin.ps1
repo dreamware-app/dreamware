@@ -63,7 +63,7 @@ foreach ($p in $plugin) {
     # la prima versione che cambia dwboot deve contare l'accensione prima di aprire Dreamware
     if ($p.Nome -eq 'dwboot' -and $numero -gt 15 -and
         -not (Select-String -Path "$root\plugins\dwboot\*.[ch]" -Pattern '^\s*#define\s+DW_DWBOOT_CONTA_PRIMA\b' -CaseSensitive -Quiet)) {
-        $problemi += "${chiave}: senza #define DW_DWBOOT_CONTA_PRIMA: dal 16 in poi serve il contatore di piano_tappa5.md, sezione 9"
+        $problemi += "${chiave}: senza #define DW_DWBOOT_CONTA_PRIMA: dal 16 in poi serve il contatore delle accensioni prima della riga di config.txt"
     }
 }
 

@@ -1275,6 +1275,13 @@ dw_err dw_stream_poll(dw_stream *st, int timeout_ms)
 			return DW_ERR_NETWORK;
 		if (n == 0) {
 			st->rx_run_bytes = st->rx_run_pkts = 0; /* niente in coda */
+			/* solo col socket vuoto: dopo una pausa di chi chiama (menu in gioco) prima si legge quello che è arrivato.
+			 * dw_time_us si ferma durante lo standby, quindi il risveglio non conta come silenzio */
+			if (st->state == DW_STREAM_RUNNING && st->rx_last_us && dw_time_us() - st->rx_last_us > DW_STREAM_SILENZIO_US) {
+				DW_LOGW("stream: niente dalla console da %u s, collegamento perso",
+				        (unsigned)((dw_time_us() - st->rx_last_us) / 1000000u));
+				return DW_ERR_TIMEOUT;
+			}
 			continue;
 		}
 		if (!from_console(st, &from))
