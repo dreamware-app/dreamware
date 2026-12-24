@@ -14,6 +14,10 @@
 - Microphone for the PS5 voice chat, off by default.
 - Signed updates, downloaded and installed from the PSVITA.
 
+[![Video: the PS5 home screen on a monitor and, at the same time, on the PSVITA](docs/video/demo.jpg)](docs/video/demo.mp4)
+
+*Click the picture to watch the video (11 seconds, no sound).*
+
 **Contents:** [What you need](#what-you-need) · [Installation and recovery](#installation-and-recovery) · [First start](#first-start) ·
 [Controls](#controls) · [Settings](#settings) · [Updates](#updates) · [Known issues and reports](#known-issues-and-reports) · [Your data](#your-data) ·
 [Build](#build) · [License, credits and trademarks](#license-credits-and-trademarks)

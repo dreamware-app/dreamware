@@ -14,6 +14,10 @@
 - Microfono per la chat vocale della PS5, spento di serie.
 - Aggiornamenti firmati, scaricati e installati dalla PSVITA.
 
+[![Video: la schermata iniziale della PS5 su un monitor e, insieme, sulla PSVITA](docs/video/demo.jpg)](docs/video/demo.mp4)
+
+*Premi sull'immagine per vedere il video (11 secondi, senza audio).*
+
 **Indice:** [Cosa serve](#cosa-serve) · [Installazione e ripristino](#installazione-e-ripristino) · [Primo avvio](#primo-avvio) · [Comandi](#comandi) ·
 [Impostazioni](#impostazioni) · [Aggiornamenti](#aggiornamenti) · [Problemi noti e segnalazioni](#problemi-noti-e-segnalazioni) ·
 [I tuoi dati](#i-tuoi-dati) · [Compilare](#compilare) · [Licenza, crediti e marchi](#licenza-crediti-e-marchi)
